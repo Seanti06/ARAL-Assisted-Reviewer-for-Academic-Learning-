@@ -238,6 +238,13 @@ textarea {
   height: 7px;
   border-radius: 50%;
   background: var(--success);
+  flex-shrink: 0;
+}
+
+#session-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .theme-icon-sun,
@@ -1836,6 +1843,40 @@ h3 {
     display: none;
   }
 
+  .header-inner {
+    gap: 0.5rem;
+  }
+
+  .header-actions {
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .session-pill {
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.75rem;
+  }
+
+  #theme-label {
+    display: none;
+  }
+
+  #clear-session-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
   .form-row-2,
   .segmented-cards,
   .tf-row,
@@ -1846,6 +1887,11 @@ h3 {
 
   .btn {
     min-height: 44px;
+  }
+
+  .header-actions .btn-sm {
+    min-height: 36px;
+    padding: 0.35rem 0.55rem;
   }
 
   .flashcard {

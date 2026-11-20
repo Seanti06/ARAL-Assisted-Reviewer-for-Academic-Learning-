@@ -33,6 +33,8 @@ class _FakeInteractions:
         # Verify Gemini SDK best practices: store=False and structured response_format
         assert kwargs.get("store") is False
         assert kwargs["response_format"]["mime_type"] == "application/json"
+        assert kwargs["generation_config"]["thinking_level"] == "low"
+        assert kwargs["generation_config"]["max_output_tokens"] == 32768
 
         prompt = str(kwargs.get("input", ""))
         if "SUBMISSIONS:" in prompt:

@@ -180,16 +180,52 @@ def _strip_json_fences(raw_text: str) -> str:
     return cleaned.strip()
 
 
-def _parse_json_output(interaction: Any) -> dict[str, Any]:
+def _extract_interaction_text(interaction: Any) -> str:
     raw = getattr(interaction, "output_text", None)
-    if not raw or not isinstance(raw, str):
+    if isinstance(raw, str) and raw.strip():
+        return raw
+
+    steps = getattr(interaction, "steps", None) or []
+    parts: list[str] = []
+    for step in steps:
+        if getattr(step, "type", None) == "model_output":
+            for content in getattr(step, "content", None) or []:
+                if getattr(content, "type", None) == "text":
+                    text = getattr(content, "text", None)
+                    if isinstance(text, str):
+                        parts.append(text)
+    return "".join(parts)
+
+
+def _parse_json_output(interaction: Any) -> dict[str, Any]:
+    status = getattr(interaction, "status", None)
+    raw = _extract_interaction_text(interaction)
+    if not raw or not raw.strip():
+        print(f"[ARAL Gemini empty response] status={status}")
         raise GeminiServiceError("Gemini returned an empty response. Please try again.")
+
+    cleaned = _strip_json_fences(raw)
     try:
-        data = json.loads(_strip_json_fences(raw))
+        data = json.loads(cleaned)
     except json.JSONDecodeError as exc:
-        raise GeminiServiceError(
-            "Gemini returned malformed JSON output. Please regenerate your reviewer."
-        ) from exc
+        first_brace = cleaned.find("{")
+        last_brace = cleaned.rfind("}")
+        data = None
+        if first_brace != -1 and last_brace > first_brace:
+            try:
+                data = json.loads(cleaned[first_brace : last_brace + 1])
+            except json.JSONDecodeError:
+                data = None
+        if data is None:
+            print(f"[ARAL Gemini parse error] status={status} len={len(raw)} err={exc}")
+            if status == "incomplete":
+                raise GeminiServiceError(
+                    "Gemini response was truncated before finishing JSON output (status=incomplete). Please try again or reduce question count."
+                ) from exc
+            raise GeminiServiceError(
+                "Gemini returned malformed JSON output. Please regenerate your reviewer."
+            ) from exc
+
     if not isinstance(data, dict):
         raise GeminiServiceError("Gemini returned an unexpected response structure.")
     return data
@@ -360,7 +396,10 @@ def generate_reviewer(
                 "mime_type": "application/json",
                 "schema": REVIEWER_SCHEMA,
             },
-            generation_config={"max_output_tokens": 8192},
+            generation_config={
+                "thinking_level": "low",
+                "max_output_tokens": 32768,
+            },
         )
     except ConfigError:
         raise
@@ -440,7 +479,10 @@ def evaluate_short_answers(
                 "mime_type": "application/json",
                 "schema": EVALUATION_SCHEMA,
             },
-            generation_config={"max_output_tokens": 4096},
+            generation_config={
+                "thinking_level": "low",
+                "max_output_tokens": 32768,
+            },
         )
     except ConfigError:
         raise
