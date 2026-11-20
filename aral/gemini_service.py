@@ -162,6 +162,9 @@ Evaluate each student response strictly against the item's prompt, target Bloom'
 - List concrete `strengths`, `missing_concepts`, and encouraging, actionable overall `feedback`."""
 
 
+_FALLBACK_MODEL = "gemini-3.5-flash-lite"
+
+
 def _get_client(settings: Settings, client: Any | None = None) -> Any:
     if client is not None:
         return client
@@ -170,6 +173,50 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
     return genai.Client(api_key=settings.gemini_api_key)
+
+
+def _create_interaction_with_fallback(
+    genai_client: Any,
+    primary_model: str,
+    *,
+    system_instruction: str,
+    input_text: str,
+    schema: dict[str, Any],
+) -> Any:
+    """Call Interactions API with a fast timeout and automatic fallback to Flash-Lite."""
+    candidates = [primary_model]
+    if primary_model != _FALLBACK_MODEL:
+        candidates.append(_FALLBACK_MODEL)
+
+    last_exc: Exception | None = None
+    for idx, model_name in enumerate(candidates):
+        has_fallback = idx < len(candidates) - 1
+        req_timeout = 12.0 if has_fallback else 45.0
+        try:
+            return genai_client.interactions.create(
+                model=model_name,
+                system_instruction=system_instruction,
+                input=input_text,
+                store=False,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": schema,
+                },
+                generation_config={
+                    "thinking_level": "low",
+                    "max_output_tokens": 32768,
+                },
+                timeout=req_timeout,
+            )
+        except ConfigError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            print(f"[ARAL Gemini attempt failed] model={model_name} err={exc}")
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def _strip_json_fences(raw_text: str) -> str:
@@ -386,20 +433,12 @@ def generate_reviewer(
     genai_client = _get_client(settings, client)
 
     try:
-        interaction = genai_client.interactions.create(
-            model=settings.gemini_model,
+        interaction = _create_interaction_with_fallback(
+            genai_client,
+            settings.gemini_model,
             system_instruction=_GENERATION_SYSTEM_PROMPT,
-            input=_build_generation_prompt(request),
-            store=False,
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": REVIEWER_SCHEMA,
-            },
-            generation_config={
-                "thinking_level": "low",
-                "max_output_tokens": 32768,
-            },
+            input_text=_build_generation_prompt(request),
+            schema=REVIEWER_SCHEMA,
         )
     except ConfigError:
         raise
@@ -469,20 +508,12 @@ def evaluate_short_answers(
     )
 
     try:
-        interaction = genai_client.interactions.create(
-            model=settings.gemini_model,
+        interaction = _create_interaction_with_fallback(
+            genai_client,
+            settings.gemini_model,
             system_instruction=_EVALUATION_SYSTEM_PROMPT,
-            input=prompt,
-            store=False,
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": EVALUATION_SCHEMA,
-            },
-            generation_config={
-                "thinking_level": "low",
-                "max_output_tokens": 32768,
-            },
+            input_text=prompt,
+            schema=EVALUATION_SCHEMA,
         )
     except ConfigError:
         raise

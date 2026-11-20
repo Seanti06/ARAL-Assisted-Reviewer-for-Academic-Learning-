@@ -123,7 +123,19 @@
   }
 
   async function apiJson(url, options = {}) {
-    const response = await fetch(url, options);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90000);
+    let response;
+    try {
+      response = await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("The request timed out. Please try again or reduce the question count.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
     if (!response.ok) {
       let detail = `Request failed (${response.status}).`;
       try {
@@ -317,6 +329,8 @@
       listEl.querySelectorAll(".remove-file-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.queuedFiles.splice(Number(btn.dataset.idx), 1);
+          state.extracted = null;
+          state.focusChapters = [];
           clearAlert();
           renderUploadView();
         });

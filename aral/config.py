@@ -78,7 +78,7 @@ def get_settings() -> Settings:
         ttl = 14_400
     ttl = max(300, min(ttl, 86_400))
 
-    model = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=model,
