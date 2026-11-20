@@ -1,0 +1,505 @@
+"""Google Gemini Interactions API integration for reviewer generation and rubric grading."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from google import genai
+
+from aral.config import ConfigError, GeminiServiceError, Settings
+from aral.schemas import (
+    BLOOM_LEVELS,
+    KNOWLEDGE_DIMENSIONS,
+    ChapterSummary,
+    EvaluatedItem,
+    GenerateRequest,
+    RubricCriterionResult,
+    SecretReviewerItem,
+)
+
+_BLOOM_ENUM = list(BLOOM_LEVELS)
+_KNOWLEDGE_ENUM = list(KNOWLEDGE_DIMENSIONS)
+_ITEM_TYPE_ENUM = [
+    "multiple_choice",
+    "flashcard",
+    "true_false",
+    "identification",
+    "fill_in_the_blanks",
+    "short_answer",
+    "create_task",
+]
+
+REVIEWER_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "chapters": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "topics": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["name", "topics"],
+            },
+        },
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item_type": {"type": "string", "enum": _ITEM_TYPE_ENUM},
+                    "prompt": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "correct_option_index": {"type": "integer"},
+                    "correct_answer": {"type": "string"},
+                    "acceptable_answers": {"type": "array", "items": {"type": "string"}},
+                    "model_answer": {"type": "string"},
+                    "rubric_criteria": {"type": "array", "items": {"type": "string"}},
+                    "explanation": {"type": "string"},
+                    "key_takeaway": {"type": "string"},
+                    "bloom_level": {"type": "string", "enum": _BLOOM_ENUM},
+                    "knowledge_dimension": {"type": "string", "enum": _KNOWLEDGE_ENUM},
+                    "bloom_rationale": {"type": "string"},
+                    "chapter": {"type": "string"},
+                    "topic": {"type": "string"},
+                },
+                "required": [
+                    "item_type",
+                    "prompt",
+                    "options",
+                    "correct_answer",
+                    "explanation",
+                    "bloom_level",
+                    "knowledge_dimension",
+                    "bloom_rationale",
+                    "chapter",
+                    "topic",
+                ],
+            },
+        },
+    },
+    "required": ["title", "chapters", "items"],
+}
+
+EVALUATION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "evaluations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item_id": {"type": "string"},
+                    "score_percent": {"type": "number"},
+                    "verdict": {
+                        "type": "string",
+                        "enum": ["correct", "partial", "incorrect"],
+                    },
+                    "rubric_breakdown": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "criterion": {"type": "string"},
+                                "met": {
+                                    "type": "string",
+                                    "enum": ["met", "partial", "missed"],
+                                },
+                                "feedback": {"type": "string"},
+                            },
+                            "required": ["criterion", "met", "feedback"],
+                        },
+                    },
+                    "strengths": {"type": "array", "items": {"type": "string"}},
+                    "missing_concepts": {"type": "array", "items": {"type": "string"}},
+                    "feedback": {"type": "string"},
+                },
+                "required": [
+                    "item_id",
+                    "score_percent",
+                    "verdict",
+                    "rubric_breakdown",
+                    "strengths",
+                    "missing_concepts",
+                    "feedback",
+                ],
+            },
+        }
+    },
+    "required": ["evaluations"],
+}
+
+_GENERATION_SYSTEM_PROMPT = """You are ARAL, an expert academic assessment designer grounded in the Revised Bloom's Taxonomy (Anderson & Krathwohl, 2001).
+
+CRITICAL RULES:
+1. Base every question, answer, chapter, and topic strictly on the uploaded study material provided by the user. Do not invent outside facts.
+2. Identify logical chapters/sections and specific subtopics from the material and tag every item with `chapter` and `topic`.
+3. Revised Bloom's Taxonomy (2001) Classification:
+   - Classify each item by the ACTUAL COGNITIVE PROCESS the student must perform to arrive at the answer — NEVER rely superficially on action verbs alone.
+   - Assign one cognitive level: Remember, Understand, Apply, Analyze, Evaluate, or Create.
+   - Assign one knowledge dimension: Factual, Conceptual, Procedural, or Metacognitive.
+   - Write a 1-sentence `bloom_rationale` explaining why the mental task requires that exact cognitive level and knowledge dimension.
+4. Authentic Create-Level Tasks:
+   - Never force a `Create`-level objective into a multiple-choice question.
+   - Every `Create` item MUST use `item_type = "create_task"` and present an authentic practical task, design activity, proposal, architecture/study plan, or scenario synthesis rooted in the material, with 3-4 concrete `rubric_criteria` and a thorough `model_answer`.
+5. Item Format Rules:
+   - `multiple_choice`: MUST provide `options` with EXACTLY 4 distinct, plausible choices and `correct_option_index` (0, 1, 2, or 3). `correct_answer` must equal `options[correct_option_index]`.
+   - `true_false`: `options` = [], `correct_answer` MUST be strictly "True" or "False".
+   - `identification`: `options` = [], concise exact term/concept in `correct_answer`, plus helpful synonyms/abbreviations in `acceptable_answers`.
+   - `fill_in_the_blanks`: `options` = [], `prompt` contains a clear `_____` blank, `correct_answer` is the missing word/phrase, plus `acceptable_answers`.
+   - `flashcard`: `options` = [], `prompt` is a clear active-recall front prompt/question, `correct_answer` is a crisp back-of-card answer, `key_takeaway` is a memorable 1-line summary.
+   - `short_answer` or `create_task`: `options` = [], `rubric_criteria` has 3-4 gradable criteria, `model_answer` is a complete exemplar answer, `correct_answer` is a concise summary of the expected answer.
+6. Provide a clear, educational `explanation` for every single item so students learn from both right and wrong attempts."""
+
+_EVALUATION_SYSTEM_PROMPT = """You are ARAL's fair, constructive academic grader.
+Evaluate each student response strictly against the item's prompt, target Bloom's cognitive level, rubric criteria, model answer, and source material excerpt.
+- Award `score_percent` from 0 to 100 (`verdict`: "correct" for >=80, "partial" for 40-79, "incorrect" for <40).
+- Grade every criterion in `rubric_criteria` individually as "met", "partial", or "missed" with specific 1-sentence feedback.
+- List concrete `strengths`, `missing_concepts`, and encouraging, actionable overall `feedback`."""
+
+
+def _get_client(settings: Settings, client: Any | None = None) -> Any:
+    if client is not None:
+        return client
+    if not settings.gemini_api_key:
+        raise ConfigError(
+            "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
+        )
+    return genai.Client(api_key=settings.gemini_api_key)
+
+
+def _strip_json_fences(raw_text: str) -> str:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
+
+
+def _parse_json_output(interaction: Any) -> dict[str, Any]:
+    raw = getattr(interaction, "output_text", None)
+    if not raw or not isinstance(raw, str):
+        raise GeminiServiceError("Gemini returned an empty response. Please try again.")
+    try:
+        data = json.loads(_strip_json_fences(raw))
+    except json.JSONDecodeError as exc:
+        raise GeminiServiceError(
+            "Gemini returned malformed JSON output. Please regenerate your reviewer."
+        ) from exc
+    if not isinstance(data, dict):
+        raise GeminiServiceError("Gemini returned an unexpected response structure.")
+    return data
+
+
+def _build_generation_prompt(req: GenerateRequest) -> str:
+    method_rules = {
+        "multiple_choice": "Generate `multiple_choice` items (each with EXACTLY 4 options).",
+        "flashcards": "Generate `flashcard` items optimized for active recall.",
+        "true_false": "Generate `true_false` items (balanced mix of True and False statements).",
+        "identification": "Generate `identification` items asking the student to name key terms, laws, people, or concepts.",
+        "fill_in_the_blanks": "Generate `fill_in_the_blanks` items with a single `_____` blank in each prompt.",
+        "short_answer": "Generate `short_answer` items (plus `create_task` items when Create cognitive level is included).",
+        "mixed": (
+            "Generate a balanced `mixed` examination spanning `multiple_choice`, `true_false`, "
+            "`identification`, `fill_in_the_blanks`, `short_answer`, and `create_task` (when Create is selected)."
+        ),
+    }
+
+    target_blooms = list(req.bloom_levels)
+    create_note = ""
+    if "Create" in target_blooms and req.include_create_tasks and req.method != "flashcards":
+        if req.method in ("multiple_choice", "true_false", "identification", "fill_in_the_blanks"):
+            create_count = 2 if req.question_count >= 10 else 1
+            create_note = (
+                f"Because Create-level cognition requires authentic synthesis rather than recognition, "
+                f"reserve {create_count} of the {req.question_count} items as `create_task` practical tasks "
+                f"(with 3-4 rubric_criteria and model_answer), and generate the remaining "
+                f"{req.question_count - create_count} items using `{req.method}` across the other selected Bloom levels."
+            )
+        else:
+            create_note = "Use `create_task` for all Create-level items with 3-4 measurable rubric_criteria and model_answer."
+    elif "Create" in target_blooms and not req.include_create_tasks:
+        target_blooms = [lvl for lvl in target_blooms if lvl != "Create"] or ["Analyze", "Evaluate"]
+
+    focus_line = (
+        f"Prioritize these detected chapters/topics: {', '.join(req.focus_chapters)}."
+        if req.focus_chapters
+        else "Cover all major chapters and topics proportionally."
+    )
+
+    return (
+        f"Generate exactly {req.question_count} reviewer items.\n"
+        f"Primary Reviewing Method: {req.method} — {method_rules[req.method]}\n"
+        f"{create_note}\n"
+        f"Difficulty: {req.difficulty}.\n"
+        f"Allowed Bloom Cognitive Levels: {', '.join(target_blooms)}.\n"
+        f"Allowed Knowledge Dimensions: {', '.join(req.knowledge_dimensions)}.\n"
+        f"{focus_line}\n\n"
+        f"STUDY MATERIAL:\n{req.source_text}"
+    )
+
+
+def _normalize_generated_item(
+    raw: dict[str, Any], index: int, request: GenerateRequest
+) -> SecretReviewerItem | None:
+    item_type = str(raw.get("item_type", "")).strip()
+    if item_type not in _ITEM_TYPE_ENUM:
+        return None
+
+    bloom_level = raw.get("bloom_level", "Understand")
+    if bloom_level not in _BLOOM_ENUM:
+        bloom_level = "Understand"
+
+    # Never keep a Create label on a non-create objective card if it slipped through
+    if bloom_level == "Create" and item_type in (
+        "multiple_choice",
+        "true_false",
+        "identification",
+        "fill_in_the_blanks",
+    ):
+        bloom_level = "Evaluate"
+
+    knowledge = raw.get("knowledge_dimension", "Conceptual")
+    if knowledge not in _KNOWLEDGE_ENUM:
+        knowledge = "Conceptual"
+
+    options: list[str] = []
+    correct_idx: int | None = None
+    correct_answer = str(raw.get("correct_answer", "")).strip()
+
+    if item_type == "multiple_choice":
+        raw_opts = [str(o).strip() for o in (raw.get("options") or []) if str(o).strip()]
+        idx = raw.get("correct_option_index")
+        if len(raw_opts) > 4 and isinstance(idx, int) and 0 <= idx < len(raw_opts):
+            correct_opt = raw_opts[idx]
+            others = [o for i, o in enumerate(raw_opts) if i != idx][:3]
+            raw_opts = [correct_opt, *others]
+            idx = 0
+        if len(raw_opts) != 4:
+            return None
+        if not isinstance(idx, int) or not (0 <= idx <= 3):
+            if correct_answer in raw_opts:
+                idx = raw_opts.index(correct_answer)
+            else:
+                return None
+        options = raw_opts
+        correct_idx = idx
+        correct_answer = options[correct_idx]
+
+    points = 1
+    if item_type == "short_answer":
+        points = 2
+    elif item_type == "create_task":
+        points = 3
+
+    rubric = [str(c).strip() for c in (raw.get("rubric_criteria") or []) if str(c).strip()]
+    if item_type in ("short_answer", "create_task") and not rubric:
+        rubric = [
+            "Accuracy and grounding in the study material",
+            "Depth of reasoning and conceptual clarity",
+            "Completeness and clear organization",
+        ]
+
+    model_answer = str(raw.get("model_answer") or "").strip()
+    if item_type in ("short_answer", "create_task") and not model_answer:
+        model_answer = correct_answer
+
+    if not correct_answer:
+        correct_answer = model_answer or "See explanation"
+
+    acceptable = [
+        str(a).strip() for a in (raw.get("acceptable_answers") or []) if str(a).strip()
+    ]
+    explanation = str(raw.get("explanation") or "").strip() or "Review the corresponding chapter notes for full context."
+
+    try:
+        return SecretReviewerItem(
+            id=f"item-{index}",
+            item_type=item_type,  # type: ignore[arg-type]
+            prompt=str(raw.get("prompt", "")).strip(),
+            options=options,
+            correct_option_index=correct_idx,
+            correct_answer=correct_answer,
+            acceptable_answers=acceptable,
+            model_answer=model_answer,
+            rubric_criteria=rubric,
+            explanation=explanation,
+            key_takeaway=str(raw.get("key_takeaway") or "").strip(),
+            bloom_level=bloom_level,  # type: ignore[arg-type]
+            knowledge_dimension=knowledge,  # type: ignore[arg-type]
+            bloom_rationale=str(raw.get("bloom_rationale") or "").strip(),
+            chapter=str(raw.get("chapter") or "General").strip() or "General",
+            topic=str(raw.get("topic") or "Core Concepts").strip() or "Core Concepts",
+            points=points,
+        )
+    except Exception:
+        return None
+
+
+def generate_reviewer(
+    request: GenerateRequest,
+    settings: Settings,
+    *,
+    client: Any | None = None,
+) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
+    """Call Google Gemini Interactions API to produce a validated reviewer set."""
+    genai_client = _get_client(settings, client)
+
+    try:
+        interaction = genai_client.interactions.create(
+            model=settings.gemini_model,
+            system_instruction=_GENERATION_SYSTEM_PROMPT,
+            input=_build_generation_prompt(request),
+            store=False,
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": REVIEWER_SCHEMA,
+            },
+            generation_config={"max_output_tokens": 8192},
+        )
+    except ConfigError:
+        raise
+    except Exception as exc:
+        raise GeminiServiceError(f"Gemini generation failed: {exc}") from exc
+
+    data = _parse_json_output(interaction)
+
+    chapters: list[ChapterSummary] = []
+    for ch in data.get("chapters") or []:
+        if isinstance(ch, dict) and str(ch.get("name", "")).strip():
+            chapters.append(
+                ChapterSummary(
+                    name=str(ch["name"]).strip(),
+                    topics=[str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()],
+                )
+            )
+
+    items: list[SecretReviewerItem] = []
+    for raw_item in data.get("items") or []:
+        if not isinstance(raw_item, dict):
+            continue
+        parsed = _normalize_generated_item(raw_item, len(items) + 1, request)
+        if parsed is not None:
+            items.append(parsed)
+
+    if len(items) < 1:
+        raise GeminiServiceError(
+            "Gemini could not build valid reviewer questions from this document. Try adjusting your settings."
+        )
+
+    title = str(data.get("title") or "").strip() or "ARAL Study Reviewer"
+    return title, chapters, items
+
+
+def evaluate_short_answers(
+    items_and_responses: list[tuple[SecretReviewerItem, str]],
+    source_excerpt: str,
+    settings: Settings,
+    *,
+    client: Any | None = None,
+) -> dict[str, EvaluatedItem]:
+    """Batch-grade one or more short-answer / Create practical tasks via Gemini."""
+    if not items_and_responses:
+        return {}
+
+    genai_client = _get_client(settings, client)
+
+    payload_items = [
+        {
+            "item_id": item.id,
+            "item_type": item.item_type,
+            "bloom_level": item.bloom_level,
+            "knowledge_dimension": item.knowledge_dimension,
+            "prompt": item.prompt,
+            "rubric_criteria": item.rubric_criteria,
+            "model_answer": item.model_answer or item.correct_answer,
+            "student_response": response_text,
+        }
+        for item, response_text in items_and_responses
+    ]
+
+    prompt = (
+        "Evaluate each student response below according to its rubric criteria and model answer.\n\n"
+        f"REFERENCE EXCERPT:\n{source_excerpt[:4000]}\n\n"
+        f"SUBMISSIONS:\n{json.dumps(payload_items, ensure_ascii=False)}"
+    )
+
+    try:
+        interaction = genai_client.interactions.create(
+            model=settings.gemini_model,
+            system_instruction=_EVALUATION_SYSTEM_PROMPT,
+            input=prompt,
+            store=False,
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": EVALUATION_SCHEMA,
+            },
+            generation_config={"max_output_tokens": 4096},
+        )
+    except ConfigError:
+        raise
+    except Exception as exc:
+        raise GeminiServiceError(f"Gemini evaluation failed: {exc}") from exc
+
+    data = _parse_json_output(interaction)
+    eval_map: dict[str, dict[str, Any]] = {
+        str(entry.get("item_id")): entry
+        for entry in (data.get("evaluations") or [])
+        if isinstance(entry, dict) and entry.get("item_id")
+    }
+
+    item_lookup = {item.id: (item, resp) for item, resp in items_and_responses}
+    results: dict[str, EvaluatedItem] = {}
+
+    for item_id, (item, student_resp) in item_lookup.items():
+        raw_ev = eval_map.get(item_id, {})
+        score = float(raw_ev.get("score_percent", 0.0))
+        score = max(0.0, min(100.0, round(score, 1)))
+        verdict = raw_ev.get("verdict")
+        if verdict not in ("correct", "partial", "incorrect"):
+            verdict = "correct" if score >= 80 else ("partial" if score >= 40 else "incorrect")
+
+        rubric_breakdown = [
+            RubricCriterionResult(
+                criterion=str(rb.get("criterion", "Criterion")),
+                met=rb.get("met") if rb.get("met") in ("met", "partial", "missed") else "partial",
+                feedback=str(rb.get("feedback", "")),
+            )
+            for rb in (raw_ev.get("rubric_breakdown") or [])
+            if isinstance(rb, dict)
+        ]
+
+        earned_points = round(item.points * (score / 100.0), 2)
+        results[item_id] = EvaluatedItem(
+            id=item.id,
+            item_type=item.item_type,
+            prompt=item.prompt,
+            options=item.options,
+            user_answer_display=student_resp,
+            verdict=verdict,
+            score_percent=score,
+            earned_points=earned_points,
+            max_points=item.points,
+            correct_answer=item.correct_answer,
+            model_answer=item.model_answer or item.correct_answer,
+            explanation=item.explanation,
+            rubric_breakdown=rubric_breakdown,
+            strengths=[str(s) for s in (raw_ev.get("strengths") or []) if str(s).strip()],
+            missing_concepts=[
+                str(m) for m in (raw_ev.get("missing_concepts") or []) if str(m).strip()
+            ],
+            feedback=str(raw_ev.get("feedback") or "").strip(),
+            bloom_level=item.bloom_level,
+            knowledge_dimension=item.knowledge_dimension,
+            bloom_rationale=item.bloom_rationale,
+            chapter=item.chapter,
+            topic=item.topic,
+        )
+
+    return results

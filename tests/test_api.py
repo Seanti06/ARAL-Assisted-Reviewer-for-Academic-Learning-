@@ -1,0 +1,335 @@
+"""End-to-end FastAPI endpoint tests covering the full study workflow and security guarantees."""
+
+from __future__ import annotations
+
+import io
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from docx import Document as DocxDocument
+from fastapi.testclient import TestClient
+
+from main import app
+
+TEST_SECRET = "aral-pytest-session-encryption-secret-32"
+
+
+@pytest.fixture(autouse=True)
+def _env_setup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-gemini-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("SESSION_ENCRYPTION_KEY", TEST_SECRET)
+
+
+class _FakeInteractions:
+    def __init__(self, mode: str = "mixed") -> None:
+        self.mode = mode
+        self.calls: list[dict[str, Any]] = []
+
+    def create(self, **kwargs: Any) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        # Verify Gemini SDK best practices: store=False and structured response_format
+        assert kwargs.get("store") is False
+        assert kwargs["response_format"]["mime_type"] == "application/json"
+
+        prompt = str(kwargs.get("input", ""))
+        if "SUBMISSIONS:" in prompt:
+            return SimpleNamespace(
+                output_text=json.dumps(
+                    {
+                        "evaluations": [
+                            {
+                                "item_id": "item-3",
+                                "score_percent": 85,
+                                "verdict": "correct",
+                                "rubric_breakdown": [
+                                    {
+                                        "criterion": "Clear system architecture",
+                                        "met": "met",
+                                        "feedback": "Strong component breakdown.",
+                                    }
+                                ],
+                                "strengths": ["Addressed caching clearly"],
+                                "missing_concepts": ["Mentioned TTL edge case briefly"],
+                                "feedback": "Well-structured proposal grounded in the lecture notes.",
+                            }
+                        ]
+                    }
+                )
+            )
+
+        if "flashcards" in prompt.lower():
+            items = [
+                {
+                    "item_type": "flashcard",
+                    "prompt": "What does CAP theorem state for distributed stores?",
+                    "options": [],
+                    "correct_answer": "Under a network partition, a store chooses Consistency or Availability.",
+                    "explanation": "Partition tolerance is mandatory in distributed networks.",
+                    "key_takeaway": "CAP = pick C or A during P.",
+                    "bloom_level": "Understand",
+                    "knowledge_dimension": "Conceptual",
+                    "bloom_rationale": "Requires explaining trade-offs rather than memorizing an acronym.",
+                    "chapter": "Chapter 1: Distributed Systems",
+                    "topic": "CAP Theorem",
+                }
+            ]
+        else:
+            items = [
+                {
+                    "item_type": "multiple_choice",
+                    "prompt": "Which HTTP status code indicates an unauthenticated or expired session?",
+                    "options": ["200 OK", "401 Unauthorized", "404 Not Found", "500 Internal Server Error"],
+                    "correct_option_index": 1,
+                    "correct_answer": "401 Unauthorized",
+                    "explanation": "401 signals missing or expired credentials/session tokens.",
+                    "bloom_level": "Remember",
+                    "knowledge_dimension": "Factual",
+                    "bloom_rationale": "Recalls standard HTTP semantics.",
+                    "chapter": "Chapter 1: Web APIs",
+                    "topic": "Status Codes",
+                },
+                {
+                    "item_type": "true_false",
+                    "prompt": "Stateless serverless functions preserve in-memory Python globals reliably across requests.",
+                    "options": [],
+                    "correct_answer": "False",
+                    "explanation": "Serverless instances may spin down or scale independently across invocations.",
+                    "bloom_level": "Understand",
+                    "knowledge_dimension": "Conceptual",
+                    "bloom_rationale": "Evaluates conceptual understanding of serverless execution.",
+                    "chapter": "Chapter 1: Web APIs",
+                    "topic": "Serverless Architecture",
+                },
+                {
+                    "item_type": "create_task",
+                    "prompt": "Design a stateless session workflow for an anonymous exam platform on Vercel.",
+                    "options": [],
+                    "correct_answer": "Encrypt answer keys with AES-GCM inside an expiring client-held token.",
+                    "model_answer": "Seal answers with AES-256-GCM + expiration timestamp and grade server-side.",
+                    "rubric_criteria": [
+                        "Clear system architecture",
+                        "Prevents answer leakage before exam submission",
+                    ],
+                    "explanation": "Authenticated encryption avoids database overhead while protecting answer keys.",
+                    "bloom_level": "Create",
+                    "knowledge_dimension": "Procedural",
+                    "bloom_rationale": "Requires synthesizing security and serverless constraints into a new design.",
+                    "chapter": "Chapter 2: Security",
+                    "topic": "Stateless Sessions",
+                },
+            ]
+
+        return SimpleNamespace(
+            output_text=json.dumps(
+                {
+                    "title": "Distributed Web Systems Reviewer",
+                    "chapters": [
+                        {"name": "Chapter 1: Web APIs", "topics": ["Status Codes", "Serverless Architecture"]},
+                        {"name": "Chapter 2: Security", "topics": ["Stateless Sessions"]},
+                    ],
+                    "items": items,
+                }
+            )
+        )
+
+
+@pytest.fixture
+def fake_genai(monkeypatch: pytest.MonkeyPatch) -> _FakeInteractions:
+    fake_interactions = _FakeInteractions()
+    fake_client = SimpleNamespace(interactions=fake_interactions)
+    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key: fake_client)
+    return fake_interactions
+
+
+def test_home_and_static_assets() -> None:
+    client = TestClient(app)
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "/css/app.css" in res.text
+    assert "/js/app.js" in res.text
+
+    assert client.get("/css/app.css").status_code == 200
+    assert client.get("/js/app.js").status_code == 200
+    assert client.get("/favicon.svg").status_code == 200
+
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["gemini_configured"] is True
+    assert health["session_key_configured"] is True
+    assert TEST_SECRET not in json.dumps(health)
+
+
+def test_extract_endpoint_and_limit() -> None:
+    client = TestClient(app)
+    res = client.post(
+        "/api/extract",
+        files=[
+            (
+                "files",
+                (
+                    "notes.md",
+                    b"# Chapter 1: Web Architecture\nStateless APIs allow serverless platforms to scale seamlessly across cold starts and regions.",
+                    "text/markdown",
+                ),
+            )
+        ],
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["total_words"] >= 15
+    assert "Chapter 1: Web Architecture" in data["chapters"]
+
+    huge = client.post(
+        "/api/extract",
+        files=[("files", ("big.txt", b"x" * (4 * 1024 * 1024 + 512), "text/plain"))],
+    )
+    assert huge.status_code == 413
+
+
+def test_exam_mode_security_submit_and_export(fake_genai: _FakeInteractions) -> None:
+    client = TestClient(app)
+    gen_res = client.post(
+        "/api/generate",
+        json={
+            "source_text": "Chapter 1 covers HTTP status codes and serverless architecture. Chapter 2 designs stateless AES-GCM sessions.",
+            "source_filenames": ["notes.md"],
+            "method": "mixed",
+            "study_mode": "exam",
+            "difficulty": "medium",
+            "question_count": 3,
+            "bloom_levels": ["Remember", "Understand", "Create"],
+            "knowledge_dimensions": ["Factual", "Conceptual", "Procedural"],
+            "include_create_tasks": True,
+        },
+    )
+    assert gen_res.status_code == 200
+    payload = gen_res.json()
+    token = payload["session_token"]
+
+    # Exam mode must NEVER leak answers or explanations to client
+    raw_json = json.dumps(payload["items"])
+    assert "correct_answer" not in raw_json
+    assert "correct_option_index" not in raw_json
+    assert "401 signals missing" not in raw_json
+
+    # Immediate checking and answer exports must return 403 in Exam mode
+    check_res = client.post(
+        "/api/quiz/check-answer",
+        json={"session_token": token, "item_id": "item-1", "answer": 1},
+    )
+    assert check_res.status_code == 403
+
+    eval_res = client.post(
+        "/api/short-answer/evaluate",
+        json={"session_token": token, "item_id": "item-3", "response_text": "My design"},
+    )
+    assert eval_res.status_code == 403
+
+    premature_export = client.post(
+        "/api/export",
+        json={"session_token": token, "format": "markdown", "include_answers": True},
+    )
+    assert premature_export.status_code == 403
+
+    # Submit complete exam
+    submit_res = client.post(
+        "/api/quiz/submit",
+        json={
+            "session_token": token,
+            "answers": {
+                "item-1": 1,
+                "item-2": "False",
+                "item-3": "Encrypt answers using AES-GCM inside a client token and grade on submit.",
+            },
+            "elapsed_seconds": 95,
+        },
+    )
+    assert submit_res.status_code == 200
+    submitted = submit_res.json()
+    assert submitted["analytics"]["total_items"] == 3
+    assert submitted["analytics"]["percentage"] > 80.0
+
+    completed_token = submitted["completed_token"]
+
+    # Exports now succeed with answers included
+    docx_res = client.post(
+        "/api/export",
+        json={
+            "session_token": completed_token,
+            "format": "docx",
+            "include_answers": True,
+            "results": submitted["results"],
+            "analytics": submitted["analytics"],
+        },
+    )
+    assert docx_res.status_code == 200
+    parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+    full_doc_text = "\n".join(p.text for p in parsed_doc.paragraphs)
+    assert "Answer Key & Explanations" in full_doc_text
+
+    md_res = client.post(
+        "/api/export",
+        json={"session_token": completed_token, "format": "markdown", "include_answers": True},
+    )
+    assert md_res.status_code == 200
+    assert "## Answer Key & Explanations" in md_res.text
+
+
+def test_practice_mode_flashcards_and_clear(fake_genai: _FakeInteractions) -> None:
+    client = TestClient(app)
+
+    # Practice quiz
+    gen_res = client.post(
+        "/api/generate",
+        json={
+            "source_text": "Chapter 1 covers HTTP status codes and serverless architecture. Chapter 2 designs stateless AES-GCM sessions.",
+            "method": "mixed",
+            "study_mode": "practice",
+            "question_count": 3,
+        },
+    )
+    token = gen_res.json()["session_token"]
+
+    chk = client.post(
+        "/api/quiz/check-answer",
+        json={"session_token": token, "item_id": "item-1", "answer": "B"},
+    )
+    assert chk.status_code == 200
+    assert chk.json()["is_correct"] is True
+
+    ev = client.post(
+        "/api/short-answer/evaluate",
+        json={
+            "session_token": token,
+            "item_id": "item-3",
+            "response_text": "Use AES-256-GCM to encrypt session keys.",
+        },
+    )
+    assert ev.status_code == 200
+    assert ev.json()["score_percent"] == 85.0
+
+    # Flashcard reveal
+    fc_gen = client.post(
+        "/api/generate",
+        json={
+            "source_text": "CAP theorem governs distributed databases during network partitions with consistency or availability choices.",
+            "method": "flashcards",
+            "question_count": 3,
+        },
+    )
+    fc_token = fc_gen.json()["session_token"]
+    rev = client.post(
+        "/api/flashcards/reveal",
+        json={"session_token": fc_token, "item_id": "item-1"},
+    )
+    assert rev.status_code == 200
+    assert "Consistency or Availability" in rev.json()["answer"]
+
+    # Clear session
+    clr = client.post("/api/session/clear", json={"session_token": token})
+    assert clr.status_code == 200
+    assert clr.json()["cleared"] is True
+    assert clr.headers.get("cache-control") == "no-store"

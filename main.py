@@ -1,0 +1,440 @@
+"""FastAPI entry point for ARAL (Vercel zero-config Python 3.12 deployment)."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from aral import evaluator, exporter, gemini_service
+from aral.config import AralError, ForbiddenActionError, get_settings
+from aral.extractor import extract_uploaded_files
+from aral.schemas import (
+    BLOOM_LEVELS,
+    KNOWLEDGE_DIMENSIONS,
+    CheckAnswerRequest,
+    CheckAnswerResponse,
+    ClearSessionRequest,
+    ClearSessionResponse,
+    EvaluatedItem,
+    ExportRequest,
+    ExtractResponse,
+    FlashcardRevealRequest,
+    FlashcardRevealResponse,
+    GenerateRequest,
+    GenerateResponse,
+    QuizSubmitRequest,
+    QuizSubmitResponse,
+    SecretReviewerItem,
+    SessionPayload,
+    ShortAnswerEvaluateRequest,
+    ShortAnswerEvaluateResponse,
+    to_public_item,
+)
+from aral.security import open_session, seal_session
+
+BASE_DIR = Path(__file__).resolve().parent
+TEMPLATES_DIR = BASE_DIR / "templates"
+PUBLIC_DIR = BASE_DIR / "public"
+
+METHODS_METADATA: list[dict[str, str]] = [
+    {
+        "id": "multiple_choice",
+        "title": "Multiple Choice",
+        "subtitle": "Four balanced options per question with diagnostic distractors.",
+        "badge": "4 Options",
+    },
+    {
+        "id": "flashcards",
+        "title": "Flashcards",
+        "subtitle": "Active-recall flip cards with key takeaways and self-rating.",
+        "badge": "Active Recall",
+    },
+    {
+        "id": "true_false",
+        "title": "True or False",
+        "subtitle": "Targeted conceptual checks to catch common misconceptions.",
+        "badge": "Rapid Check",
+    },
+    {
+        "id": "identification",
+        "title": "Identification",
+        "subtitle": "Recall exact terms, laws, frameworks, and key figures.",
+        "badge": "Term Recall",
+    },
+    {
+        "id": "fill_in_the_blanks",
+        "title": "Fill in the Blanks",
+        "subtitle": "Contextual sentence completion testing precise vocabulary.",
+        "badge": "Cloze Prompt",
+    },
+    {
+        "id": "short_answer",
+        "title": "Short Answer",
+        "subtitle": "Open-ended explanations and rubric-scored Create tasks.",
+        "badge": "AI Rubric",
+    },
+    {
+        "id": "mixed",
+        "title": "Mixed Examination",
+        "subtitle": "Comprehensive mock exam blending objective and Create tasks.",
+        "badge": "Full Exam",
+    },
+]
+
+app = FastAPI(
+    title="ARAL — AI Study Reviewer",
+    description="Anonymous, Vercel-native AI study reviewer powered by Gemini and Revised Bloom's Taxonomy (2001).",
+    version="1.0.0",
+)
+
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+@app.exception_handler(AralError)
+async def handle_aral_error(_request: Request, exc: AralError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.message, "code": exc.code},
+    )
+
+
+def _find_item(session: SessionPayload, item_id: str) -> SecretReviewerItem:
+    for item in session.items:
+        if item.id == item_id:
+            return item
+    raise HTTPException(status_code=404, detail="Question or card not found in this session.")
+
+
+def _safe_filename(title: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", (title or "aral-reviewer")).strip("-").lower()
+    return slug[:60] or "aral-reviewer"
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request) -> HTMLResponse:
+    settings = get_settings()
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "methods": METHODS_METADATA,
+            "bloom_levels": list(BLOOM_LEVELS),
+            "knowledge_dimensions": list(KNOWLEDGE_DIMENSIONS),
+            "max_upload_bytes": settings.max_upload_bytes,
+            "max_upload_mb": round(settings.max_upload_bytes / (1024 * 1024), 1),
+            "max_files": settings.max_files,
+        },
+    )
+
+
+@app.get("/api/health")
+async def health() -> dict[str, Any]:
+    settings = get_settings()
+    return {
+        "status": "ok",
+        "gemini_configured": bool(settings.gemini_api_key),
+        "session_key_configured": len(settings.session_encryption_key) >= 16,
+        "model": settings.gemini_model,
+        "max_upload_bytes": settings.max_upload_bytes,
+    }
+
+
+@app.post("/api/extract", response_model=ExtractResponse)
+async def extract_documents(files: list[UploadFile] = File(...)) -> ExtractResponse:
+    settings = get_settings()
+    return await extract_uploaded_files(
+        files,
+        max_bytes=settings.max_upload_bytes,
+        max_files=settings.max_files,
+        max_chars=settings.max_source_chars,
+    )
+
+
+@app.post("/api/generate", response_model=GenerateResponse)
+def generate_study_reviewer(payload: GenerateRequest) -> GenerateResponse:
+    settings = get_settings()
+    title, chapters, items = gemini_service.generate_reviewer(payload, settings)
+
+    session = SessionPayload(
+        session_id=uuid.uuid4().hex[:12],
+        title=title,
+        method=payload.method,
+        study_mode=payload.study_mode,
+        difficulty=payload.difficulty,
+        source_filenames=payload.source_filenames,
+        source_excerpt=payload.source_text[:4000],
+        chapters=chapters,
+        items=items,
+        completed=False,
+    )
+    token, expires_at = seal_session(
+        session, settings.session_encryption_key, settings.session_ttl_seconds
+    )
+
+    return GenerateResponse(
+        session_token=token,
+        expires_at=expires_at,
+        session_id=session.session_id,
+        title=session.title,
+        method=session.method,
+        study_mode=session.study_mode,
+        difficulty=session.difficulty,
+        chapters=session.chapters,
+        items=[to_public_item(item) for item in session.items],
+        total_points=sum(item.points for item in session.items),
+    )
+
+
+@app.post("/api/flashcards/reveal", response_model=FlashcardRevealResponse)
+def reveal_flashcard(req: FlashcardRevealRequest) -> FlashcardRevealResponse:
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+    item = _find_item(session, req.item_id)
+    if item.item_type != "flashcard":
+        raise ForbiddenActionError("Only flashcard items can be revealed with this endpoint.")
+
+    return FlashcardRevealResponse(
+        item_id=item.id,
+        answer=item.correct_answer,
+        explanation=item.explanation,
+        key_takeaway=item.key_takeaway,
+        bloom_level=item.bloom_level,
+        knowledge_dimension=item.knowledge_dimension,
+        bloom_rationale=item.bloom_rationale,
+        chapter=item.chapter,
+        topic=item.topic,
+    )
+
+
+@app.post("/api/quiz/check-answer", response_model=CheckAnswerResponse)
+def check_practice_answer(req: CheckAnswerRequest) -> CheckAnswerResponse:
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+    if session.study_mode != "practice":
+        raise ForbiddenActionError(
+            "Answer checking is locked during Exam mode. Submit the exam to view results."
+        )
+
+    item = _find_item(session, req.item_id)
+    if item.item_type in ("short_answer", "create_task", "flashcard"):
+        raise AralError(
+            "Use the short-answer evaluation or flashcard reveal endpoint for this item.",
+            status_code=400,
+            code="unsupported_check_type",
+        )
+
+    is_correct, score_pct, user_display = evaluator.grade_objective_item(item, req.answer)
+    return CheckAnswerResponse(
+        item_id=item.id,
+        is_correct=is_correct,
+        score_percent=score_pct,
+        user_answer_display=user_display,
+        correct_answer=item.correct_answer,
+        explanation=item.explanation,
+        bloom_level=item.bloom_level,
+        knowledge_dimension=item.knowledge_dimension,
+        bloom_rationale=item.bloom_rationale,
+        chapter=item.chapter,
+        topic=item.topic,
+    )
+
+
+@app.post("/api/short-answer/evaluate", response_model=ShortAnswerEvaluateResponse)
+def evaluate_short_answer(req: ShortAnswerEvaluateRequest) -> ShortAnswerEvaluateResponse:
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+    if session.study_mode == "exam" and not session.completed:
+        raise ForbiddenActionError(
+            "AI response feedback is locked during Exam mode until you submit."
+        )
+
+    item = _find_item(session, req.item_id)
+    if item.item_type not in ("short_answer", "create_task"):
+        raise AralError(
+            "This item is objective and does not use short-answer evaluation.",
+            status_code=400,
+            code="unsupported_eval_type",
+        )
+
+    evaluated_map = gemini_service.evaluate_short_answers(
+        [(item, req.response_text.strip())],
+        session.source_excerpt,
+        settings,
+    )
+    ev = evaluated_map[item.id]
+    return ShortAnswerEvaluateResponse(
+        item_id=ev.id,
+        score_percent=ev.score_percent,
+        verdict=ev.verdict,
+        rubric_breakdown=ev.rubric_breakdown,
+        strengths=ev.strengths,
+        missing_concepts=ev.missing_concepts,
+        feedback=ev.feedback,
+        model_answer=ev.model_answer,
+        explanation=ev.explanation,
+        bloom_level=ev.bloom_level,
+        knowledge_dimension=ev.knowledge_dimension,
+        bloom_rationale=ev.bloom_rationale,
+        chapter=ev.chapter,
+        topic=ev.topic,
+    )
+
+
+@app.post("/api/quiz/submit", response_model=QuizSubmitResponse)
+def submit_quiz(req: QuizSubmitRequest) -> QuizSubmitResponse:
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+
+    subjective_pairs: list[tuple[SecretReviewerItem, str]] = []
+    preliminary: dict[str, EvaluatedItem] = {}
+
+    for item in session.items:
+        raw_ans = req.answers.get(item.id)
+        if item.item_type in ("short_answer", "create_task"):
+            resp_text = str(raw_ans).strip() if raw_ans is not None else ""
+            if resp_text:
+                subjective_pairs.append((item, resp_text))
+            else:
+                preliminary[item.id] = evaluator.evaluate_blank_subjective(item)
+        elif item.item_type == "flashcard":
+            rating = str(raw_ans or "").strip().lower()
+            if rating == "mastered":
+                verdict, pct, pts, disp = "correct", 100.0, float(item.points), "Mastered"
+            elif rating == "review":
+                verdict, pct, pts, disp = "incorrect", 0.0, 0.0, "Needs Review"
+            else:
+                verdict, pct, pts, disp = "incorrect", 0.0, 0.0, "No answer provided"
+            preliminary[item.id] = EvaluatedItem(
+                id=item.id,
+                item_type=item.item_type,
+                prompt=item.prompt,
+                options=[],
+                user_answer_display=disp,
+                verdict=verdict,
+                score_percent=pct,
+                earned_points=pts,
+                max_points=item.points,
+                correct_answer=item.correct_answer,
+                model_answer=item.key_takeaway,
+                explanation=item.explanation,
+                bloom_level=item.bloom_level,
+                knowledge_dimension=item.knowledge_dimension,
+                bloom_rationale=item.bloom_rationale,
+                chapter=item.chapter,
+                topic=item.topic,
+            )
+        else:
+            is_correct, score_pct, user_display = evaluator.grade_objective_item(item, raw_ans)
+            preliminary[item.id] = EvaluatedItem(
+                id=item.id,
+                item_type=item.item_type,
+                prompt=item.prompt,
+                options=item.options,
+                user_answer_display=user_display,
+                verdict="correct" if is_correct else "incorrect",
+                score_percent=score_pct,
+                earned_points=float(item.points) if is_correct else 0.0,
+                max_points=item.points,
+                correct_answer=item.correct_answer,
+                explanation=item.explanation,
+                bloom_level=item.bloom_level,
+                knowledge_dimension=item.knowledge_dimension,
+                bloom_rationale=item.bloom_rationale,
+                chapter=item.chapter,
+                topic=item.topic,
+            )
+
+    if subjective_pairs:
+        ai_results = gemini_service.evaluate_short_answers(
+            subjective_pairs, session.source_excerpt, settings
+        )
+        preliminary.update(ai_results)
+
+    ordered_results = [preliminary[item.id] for item in session.items]
+    analytics = evaluator.compute_analytics(ordered_results, elapsed_seconds=req.elapsed_seconds)
+
+    completed_session = session.model_copy(update={"completed": True})
+    completed_token, expires_at = seal_session(
+        completed_session,
+        settings.session_encryption_key,
+        settings.session_ttl_seconds,
+    )
+
+    return QuizSubmitResponse(
+        completed_token=completed_token,
+        expires_at=expires_at,
+        analytics=analytics,
+        results=ordered_results,
+    )
+
+
+@app.post("/api/export")
+def export_reviewer(req: ExportRequest) -> Response:
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+    if req.include_answers and session.study_mode == "exam" and not session.completed:
+        raise ForbiddenActionError(
+            "Answer keys cannot be exported during an active Exam until submission."
+        )
+
+    slug = _safe_filename(session.title)
+    if req.format == "docx":
+        data = exporter.build_docx(
+            session,
+            include_answers=req.include_answers,
+            results=req.results,
+            analytics=req.analytics,
+        )
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": f'attachment; filename="{slug}.docx"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    md_text = exporter.build_markdown(
+        session,
+        include_answers=req.include_answers,
+        results=req.results,
+        analytics=req.analytics,
+    )
+    return Response(
+        content=md_text.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{slug}.md"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/api/session/clear", response_model=ClearSessionResponse)
+def clear_session(_req: ClearSessionRequest | None = None) -> JSONResponse:
+    return JSONResponse(
+        content=ClearSessionResponse().model_dump(),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+# Local parity with Vercel's automatic public/ Edge CDN routing
+if (PUBLIC_DIR / "css").is_dir():
+    app.mount("/css", StaticFiles(directory=str(PUBLIC_DIR / "css")), name="css")
+if (PUBLIC_DIR / "js").is_dir():
+    app.mount("/js", StaticFiles(directory=str(PUBLIC_DIR / "js")), name="js")
+
+
+@app.get("/favicon.svg", include_in_schema=False)
+async def favicon() -> Response:
+    svg_path = PUBLIC_DIR / "favicon.svg"
+    if not svg_path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(svg_path, media_type="image/svg+xml")
