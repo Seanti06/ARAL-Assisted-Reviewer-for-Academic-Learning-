@@ -320,6 +320,32 @@
     $("about-start-btn").addEventListener("click", startFlow);
     $("hero-explore-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
 
+    document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.previewTab;
+        document.querySelectorAll("[data-preview-tab]").forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        $("hero-preview-quiz").classList.toggle("hidden", mode !== "quiz");
+        $("hero-preview-flashcard").classList.toggle("hidden", mode !== "flashcard");
+      });
+    });
+
+    const miniFc = $("hero-mini-fc");
+    if (miniFc) {
+      let flipped = false;
+      miniFc.addEventListener("click", () => {
+        flipped = !flipped;
+        miniFc.classList.toggle("is-flipped", flipped);
+        $("hero-fc-side").textContent = flipped ? "Back · Tap to flip" : "Front · Tap to flip";
+        $("hero-fc-text").textContent = flipped
+          ? "Mitochondria — generates most of the cell's ATP."
+          : "What is the powerhouse of the cell?";
+      });
+    }
+
     document.querySelectorAll("#hero-preview-options .preview-opt").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#hero-preview-options .preview-opt").forEach((b) => {
@@ -327,7 +353,9 @@
         });
         const ok = btn.dataset.correct === "true";
         btn.classList.add(ok ? "is-correct" : "is-wrong");
-        $("hero-mastery-pct").textContent = ok ? "72%" : "25%";
+        $("hero-mastery-pct").textContent = ok ? "100%" : "0%";
+        const bar = $("hero-mastery-bar");
+        if (bar) bar.style.width = ok ? "100%" : "20%";
       });
     });
   }
@@ -574,86 +602,27 @@
   }
 
   // --- Step 3: Configure Reviewer ---
-  function getBloomTotal() {
-    return BLOOM_LEVELS.reduce((sum, lvl) => sum + Number(state.bloomDistribution[lvl] || 0), 0);
-  }
-
-  function renderBloomDistribution() {
-    const total = getBloomTotal();
-    const badge = $("bloom-total-badge");
-    badge.textContent = `Total: ${total}%`;
-    badge.classList.toggle("is-valid", total === 100);
-    badge.classList.toggle("is-invalid", total !== 100);
-
-    $("bloom-dist-bar").innerHTML = BLOOM_LEVELS.map((lvl) => {
-      const pct = Number(state.bloomDistribution[lvl] || 0);
-      return `<div class="bloom-dist-seg" style="width:${pct}%;background:${BLOOM_META[lvl].color};" title="${lvl}: ${pct}%"></div>`;
-    }).join("");
-
-    const listEl = $("bloom-dist-list");
-    listEl.innerHTML = BLOOM_LEVELS.map((lvl) => {
-      const pct = Number(state.bloomDistribution[lvl] || 0);
-      return `<div class="bloom-row">
-        <div class="bloom-row-top">
-          <span class="bloom-row-name">
-            <span class="bloom-color-dot" style="background:${BLOOM_META[lvl].color};"></span>
-            ${lvl}
-            <button type="button" class="bloom-tip-btn" data-tip="${lvl}" aria-label="About ${lvl}">?</button>
-          </span>
-          <span class="bloom-pct-val tabular-nums" id="bloom-val-${lvl}">${pct}%</span>
-        </div>
-        <div class="bloom-row-controls">
-          <input type="range" min="0" max="100" step="5" value="${pct}" data-bloom-slider="${lvl}" aria-label="${lvl} percentage">
-        </div>
-        <p class="bloom-tip-text hidden" id="bloom-tip-${lvl}">${escapeHtml(BLOOM_META[lvl].desc)}</p>
-      </div>`;
-    }).join("");
-
-    listEl.querySelectorAll("[data-bloom-slider]").forEach((slider) => {
-      slider.addEventListener("input", () => {
-        const lvl = slider.dataset.bloomSlider;
-        state.bloomDistribution[lvl] = Number(slider.value);
-        $(`bloom-val-${lvl}`).textContent = `${slider.value}%`;
-        const newTotal = getBloomTotal();
-        badge.textContent = `Total: ${newTotal}%`;
-        badge.classList.toggle("is-valid", newTotal === 100);
-        badge.classList.toggle("is-invalid", newTotal !== 100);
-        $("bloom-dist-bar").innerHTML = BLOOM_LEVELS.map((l) => {
-          const p = Number(state.bloomDistribution[l] || 0);
-          return `<div class="bloom-dist-seg" style="width:${p}%;background:${BLOOM_META[l].color};"></div>`;
-        }).join("");
-        updateConfigSummary();
-      });
-    });
-
-    listEl.querySelectorAll(".bloom-tip-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tip = $(`bloom-tip-${btn.dataset.tip}`);
-        if (tip) tip.classList.toggle("hidden");
-      });
-    });
+  function computeAutoQuestionCount() {
+    const words = Number((state.extracted && state.extracted.total_words) || 500);
+    return Math.min(30, Math.max(8, Math.round(words / 80)));
   }
 
   function updateConfigSummary() {
-    const count = Number($("question-count-input").value || 10);
     const diffEl = document.querySelector('input[name="difficulty"]:checked');
     const diff = diffEl ? diffEl.value : "medium";
     const modeEl = document.querySelector('input[name="study_mode"]:checked');
-    const mode = state.method === "flashcards" ? "Active Recall" : modeEl && modeEl.value === "exam" ? "Examination" : "Practice";
-    const total = getBloomTotal();
+    const mode = state.method === "flashcards" ? "Flip Cards" : modeEl && modeEl.value === "exam" ? "Exam" : "Practice";
     const chLabel = state.focusChapters.length ? `${state.focusChapters.length} selected` : "All sections";
 
-    $("question-count-badge").textContent = `${count} items`;
     $("config-summary-box").innerHTML = `
       <dt>Method</dt><dd>${escapeHtml(METHOD_LABELS[state.method] || state.method)}</dd>
-      <dt>Items</dt><dd class="tabular-nums">${count}</dd>
+      <dt>Questions</dt><dd>Auto (full coverage)</dd>
       <dt>Difficulty</dt><dd>${escapeHtml(DIFFICULTY_LABELS[diff] || diff)}</dd>
       <dt>Study Mode</dt><dd>${escapeHtml(mode)}</dd>
-      <dt>Bloom Total</dt><dd class="tabular-nums">${total}%</dd>
       <dt>Chapters</dt><dd>${escapeHtml(chLabel)}</dd>
     `;
 
-    $("generate-btn").disabled = total !== 100;
+    $("generate-btn").disabled = false;
   }
 
   function renderConfigureView() {
@@ -666,7 +635,7 @@
     const chaptersWrap = $("config-chapters-list");
     const chapters = (state.extracted && state.extracted.chapters) || [];
     if (chapters.length === 0) {
-      chaptersWrap.innerHTML = `<span class="field-hint">AI will automatically detect chapters and topics during generation.</span>`;
+      chaptersWrap.innerHTML = `<span class="field-hint">Chapters will be organized automatically.</span>`;
     } else {
       chaptersWrap.innerHTML = chapters
         .map((ch) => {
@@ -686,7 +655,6 @@
       });
     }
 
-    renderBloomDistribution();
     updateConfigSummary();
   }
 
@@ -767,13 +735,7 @@
       return;
     }
 
-    if (getBloomTotal() !== 100) {
-      showAlert("Revised Bloom's Taxonomy percentages must add up to 100%.");
-      return;
-    }
-
-    const activeBlooms = BLOOM_LEVELS.filter((lvl) => Number(state.bloomDistribution[lvl] || 0) > 0);
-    const count = Math.max(5, Math.min(50, Number($("question-count-input").value || 10)));
+    const count = computeAutoQuestionCount();
     const diffEl = document.querySelector('input[name="difficulty"]:checked');
     const difficulty = diffEl ? diffEl.value : "medium";
     const studyModeEl = document.querySelector('input[name="study_mode"]:checked');
@@ -789,8 +751,9 @@
       study_mode: studyMode,
       difficulty,
       question_count: count,
-      bloom_levels: activeBlooms,
-      bloom_distribution: { ...state.bloomDistribution },
+      auto_count: true,
+      bloom_levels: [...BLOOM_LEVELS],
+      bloom_distribution: { ...DEFAULT_BLOOM_DIST },
       knowledge_dimensions: [...KNOWLEDGE_DIMS],
       focus_chapters: state.focusChapters,
       include_create_tasks: $("include-create-tasks").checked,
@@ -801,33 +764,8 @@
   }
 
   function initConfigureStep() {
-    const rangeEl = $("question-count-range");
-    const numEl = $("question-count-input");
-    rangeEl.addEventListener("input", () => {
-      numEl.value = rangeEl.value;
-      updateConfigSummary();
-    });
-    numEl.addEventListener("input", () => {
-      const val = Math.max(5, Math.min(50, Number(numEl.value || 10)));
-      rangeEl.value = String(val);
-      updateConfigSummary();
-    });
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        rangeEl.value = btn.dataset.count;
-        numEl.value = btn.dataset.count;
-        updateConfigSummary();
-      });
-    });
-
     document.querySelectorAll('input[name="difficulty"], input[name="study_mode"]').forEach((el) => {
       el.addEventListener("change", updateConfigSummary);
-    });
-
-    $("bloom-reset-btn").addEventListener("click", () => {
-      state.bloomDistribution = { ...DEFAULT_BLOOM_DIST };
-      renderBloomDistribution();
-      updateConfigSummary();
     });
 
     $("reset-chapters-btn").addEventListener("click", () => {

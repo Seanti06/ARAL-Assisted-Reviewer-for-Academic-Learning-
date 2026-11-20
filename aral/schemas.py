@@ -180,7 +180,8 @@ class GenerateRequest(BaseModel):
     method: ReviewMethod
     study_mode: StudyMode = "practice"
     difficulty: DifficultyLevel = "mixed"
-    question_count: int = Field(default=10, ge=3, le=50)
+    question_count: int = Field(default=15, ge=3, le=50)
+    auto_count: bool = True
     bloom_levels: list[BloomLevel] = Field(default_factory=lambda: list(BLOOM_LEVELS))
     bloom_distribution: dict[BloomLevel, int] | None = None
     knowledge_dimensions: list[KnowledgeDimension] = Field(
