@@ -31,6 +31,7 @@ from aral.schemas import (
     GenerateResponse,
     QuizSubmitRequest,
     QuizSubmitResponse,
+    RetryIncorrectRequest,
     SecretReviewerItem,
     SessionPayload,
     ShortAnswerEvaluateRequest,
@@ -46,45 +47,52 @@ PUBLIC_DIR = BASE_DIR / "public"
 METHODS_METADATA: list[dict[str, str]] = [
     {
         "id": "multiple_choice",
-        "title": "Multiple Choice",
+        "title": "Multiple-Choice Quiz",
         "subtitle": "Four balanced options per question with diagnostic distractors.",
         "badge": "4 Options",
+        "preview": "A · B · C · D",
     },
     {
         "id": "flashcards",
         "title": "Flashcards",
-        "subtitle": "Active-recall flip cards with key takeaways and self-rating.",
+        "subtitle": "Active-recall 3D flip cards with key takeaways and self-rating.",
         "badge": "Active Recall",
+        "preview": "Front ↔ Back",
     },
     {
         "id": "true_false",
         "title": "True or False",
         "subtitle": "Targeted conceptual checks to catch common misconceptions.",
         "badge": "Rapid Check",
+        "preview": "True / False",
     },
     {
         "id": "identification",
         "title": "Identification",
         "subtitle": "Recall exact terms, laws, frameworks, and key figures.",
         "badge": "Term Recall",
+        "preview": "Exact Term",
     },
     {
         "id": "fill_in_the_blanks",
         "title": "Fill in the Blanks",
         "subtitle": "Contextual sentence completion testing precise vocabulary.",
         "badge": "Cloze Prompt",
+        "preview": "_____ Blank",
     },
     {
         "id": "short_answer",
-        "title": "Short Answer",
+        "title": "Short-Answer Questions",
         "subtitle": "Open-ended explanations and rubric-scored Create tasks.",
         "badge": "AI Rubric",
+        "preview": "Rubric Graded",
     },
     {
         "id": "mixed",
         "title": "Mixed Examination",
         "subtitle": "Comprehensive mock exam blending objective and Create tasks.",
         "badge": "Full Exam",
+        "preview": "All Formats",
     },
 ]
 
@@ -414,6 +422,52 @@ def export_reviewer(req: ExportRequest) -> Response:
             "Content-Disposition": f'attachment; filename="{slug}.md"',
             "Cache-Control": "no-store",
         },
+    )
+
+
+@app.post("/api/quiz/retry-incorrect", response_model=GenerateResponse)
+def retry_incorrect_items(req: RetryIncorrectRequest) -> GenerateResponse:
+    """Create a focused Practice session containing only missed/partial items."""
+    settings = get_settings()
+    session = open_session(req.session_token, settings.session_encryption_key)
+    if session.study_mode == "exam" and not session.completed:
+        raise ForbiddenActionError("Finish and submit the exam before retrying missed items.")
+
+    wanted = set(req.incorrect_item_ids)
+    filtered = [item for item in session.items if item.id in wanted]
+    if not filtered:
+        raise HTTPException(status_code=404, detail="No matching items found to retry.")
+
+    retry_items = [
+        item.model_copy(update={"id": f"item-{idx}"})
+        for idx, item in enumerate(filtered, start=1)
+    ]
+    retry_session = SessionPayload(
+        session_id=uuid.uuid4().hex[:12],
+        title=f"{session.title} (Retry Focus)",
+        method=session.method,
+        study_mode="practice",
+        difficulty=session.difficulty,
+        source_filenames=session.source_filenames,
+        source_excerpt=session.source_excerpt,
+        chapters=session.chapters,
+        items=retry_items,
+        completed=False,
+    )
+    token, expires_at = seal_session(
+        retry_session, settings.session_encryption_key, settings.session_ttl_seconds
+    )
+    return GenerateResponse(
+        session_token=token,
+        expires_at=expires_at,
+        session_id=retry_session.session_id,
+        title=retry_session.title,
+        method=retry_session.method,
+        study_mode=retry_session.study_mode,
+        difficulty=retry_session.difficulty,
+        chapters=retry_session.chapters,
+        items=[to_public_item(item) for item in retry_session.items],
+        total_points=sum(item.points for item in retry_session.items),
     )
 
 

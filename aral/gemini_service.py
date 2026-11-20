@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 from typing import Any
 
@@ -313,6 +314,11 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         if req.focus_chapters
         else "Cover all major chapters and topics proportionally."
     )
+    dist_line = ""
+    if req.bloom_distribution:
+        parts = [f"{lvl}: {pct}%" for lvl, pct in req.bloom_distribution.items() if pct > 0]
+        if parts:
+            dist_line = f"Target Bloom's Cognitive Distribution: {', '.join(parts)}.\n"
 
     return (
         f"Generate exactly {req.question_count} reviewer items.\n"
@@ -320,6 +326,7 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         f"{create_note}\n"
         f"Difficulty: {req.difficulty}.\n"
         f"Allowed Bloom Cognitive Levels: {', '.join(target_blooms)}.\n"
+        f"{dist_line}"
         f"Allowed Knowledge Dimensions: {', '.join(req.knowledge_dimensions)}.\n"
         f"{focus_line}\n\n"
         f"STUDY MATERIAL:\n{req.source_text}"
@@ -469,6 +476,10 @@ def generate_reviewer(
         raise GeminiServiceError(
             "Gemini could not build valid reviewer questions from this document. Try adjusting your settings."
         )
+
+    if request.randomize_order and len(items) > 1:
+        random.shuffle(items)
+        items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
     title = str(data.get("title") or "").strip() or "ARAL Study Reviewer"
     return title, chapters, items

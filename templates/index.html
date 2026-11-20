@@ -4,8 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>ARAL — AI Study Reviewer</title>
+  <title>ARAL — AI-Powered Academic Study Reviewer</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app.css">
   <script>
     (function () {
@@ -19,46 +22,62 @@
   </script>
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
-  <a href="#main-content" class="skip-link">Skip to study workspace</a>
+  <a href="#main-content" class="skip-link">Skip to content</a>
 
   <header class="app-header">
     <div class="container header-inner">
       <button type="button" id="brand-home-btn" class="brand-mark" aria-label="ARAL home">
-        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 19L12 5L19 19" />
-          <path d="M7.5 14H16.5" />
-        </svg>
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M5.5 18.5L12 5.5L18.5 18.5" />
+            <path d="M8 14H16" />
+          </svg>
+        </span>
         <span class="brand-text">ARAL</span>
-        <span class="brand-tag">Study Reviewer</span>
       </button>
+
+      <nav class="top-nav" aria-label="Primary navigation">
+        <button type="button" class="nav-link" id="nav-how-btn">How It Works</button>
+        <button type="button" class="nav-link" id="nav-methods-btn">Reviewing Methods</button>
+        <button type="button" class="nav-link" id="nav-about-btn">About</button>
+      </nav>
 
       <div class="header-actions">
         <div id="session-pill" class="session-pill hidden" aria-live="polite">
           <span class="pill-dot" aria-hidden="true"></span>
-          <span id="session-pill-label">Session active</span>
+          <span id="session-pill-label">Active session</span>
         </div>
 
-        <button type="button" id="theme-toggle-btn" class="btn btn-ghost btn-sm" aria-label="Switch color theme" title="Toggle Light / Dark theme">
-          <svg class="icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-          </svg>
-          <svg class="icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
-          <span id="theme-label">Theme</span>
+        <button type="button" id="theme-toggle-btn" class="theme-switch" aria-label="Toggle light and dark theme" title="Toggle Light / Dark theme">
+          <span class="theme-switch-track">
+            <span class="theme-switch-item is-light" aria-hidden="true">
+              <svg class="icon-sm" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            </span>
+            <span class="theme-switch-item is-dark" aria-hidden="true">
+              <svg class="icon-sm" viewBox="0 0 24 24">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+          </span>
         </button>
 
-        <button type="button" id="clear-session-btn" class="btn btn-outline btn-sm hidden">
+        <button type="button" id="clear-session-btn" class="btn btn-outline btn-sm hidden" title="Clear active session">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
           </svg>
-          <span>Clear Session</span>
+          <span>Clear</span>
+        </button>
+
+        <button type="button" id="nav-start-btn" class="btn btn-primary btn-sm">
+          Start Reviewing
         </button>
       </div>
     </div>
 
-    <nav class="stepper-bar" aria-label="Study workflow progress">
+    <nav id="stepper-bar" class="stepper-bar hidden" aria-label="Study workflow progress">
       <div class="container">
         <ol class="stepper-list" id="workflow-stepper">
           <li class="step-item" data-step="method">
@@ -76,7 +95,7 @@
           <li class="step-item" data-step="configure">
             <button type="button" class="step-btn" data-go-step="configure">
               <span class="step-num">3</span>
-              <span class="step-name">Configure</span>
+              <span class="step-name">Customize</span>
             </button>
           </li>
           <li class="step-item" data-step="generate">
@@ -94,7 +113,7 @@
           <li class="step-item" data-step="results">
             <button type="button" class="step-btn" data-go-step="results">
               <span class="step-num">6</span>
-              <span class="step-name">Results</span>
+              <span class="step-name">Performance</span>
             </button>
           </li>
         </ol>
@@ -102,530 +121,863 @@
     </nav>
   </header>
 
-  <main id="main-content" class="container main-shell">
-    <div id="global-alert" class="alert-banner hidden" role="alert" aria-live="assertive">
-      <svg class="icon alert-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M12 8v4M12 16h.01" />
-      </svg>
-      <div class="alert-body">
-        <p id="global-alert-text"></p>
-      </div>
-      <button type="button" id="global-alert-dismiss" class="btn-icon-only" aria-label="Dismiss notice">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M18 6L6 18M6 6l12 12" />
+  <main id="main-content" class="main-shell">
+    <div class="container">
+      <div id="global-alert" class="alert-banner hidden" role="alert" aria-live="assertive">
+        <svg class="icon alert-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
         </svg>
-      </button>
+        <div class="alert-body">
+          <p id="global-alert-text"></p>
+        </div>
+        <button type="button" id="global-alert-dismiss" class="btn-icon-only" aria-label="Dismiss notice">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <!-- STEP 1: METHOD SELECTION -->
-    <section id="view-method" class="view-section" aria-labelledby="heading-method">
-      <div class="section-head">
-        <h1 id="heading-method">Select your reviewing method</h1>
-        <p class="section-lead">
-          Choose how you want to practice first. Upload up to {{ max_upload_mb }} MB of lecture slides, PDFs, or notes next — no account or login required.
-        </p>
-      </div>
-
-      <div class="method-grid" id="method-grid">
-        {% for method in methods %}
-        <button
-          type="button"
-          class="method-card"
-          data-method="{{ method.id }}"
-          aria-pressed="false"
-        >
-          <div class="method-card-top">
-            <span class="method-icon-box" aria-hidden="true">
-              {% if method.id == "multiple_choice" %}
-              <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-              {% elif method.id == "flashcards" %}
-              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/></svg>
-              {% elif method.id == "true_false" %}
-              <svg class="icon" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/><path d="M16 16l4 4M20 16l-4 4"/></svg>
-              {% elif method.id == "identification" %}
-              <svg class="icon" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
-              {% elif method.id == "fill_in_the_blanks" %}
-              <svg class="icon" viewBox="0 0 24 24"><path d="M4 17h6M14 17h6M4 11h16M4 7h10"/></svg>
-              {% elif method.id == "short_answer" %}
-              <svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              {% else %}
-              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-              {% endif %}
-            </span>
-            <span class="badge">{{ method.badge }}</span>
-          </div>
-          <h2 class="method-title">{{ method.title }}</h2>
-          <p class="method-desc">{{ method.subtitle }}</p>
-        </button>
-        {% endfor %}
-      </div>
-
-      <div class="bloom-callout surface-panel">
-        <div class="bloom-callout-copy">
-          <h2>Built on Revised Bloom's Taxonomy (2001)</h2>
-          <p>
-            Every prompt is classified by the real cognitive demand across all six levels
-            (Remember through Create) and four knowledge dimensions (Factual, Conceptual, Procedural, Metacognitive).
-            Create-level objectives generate authentic design and scenario tasks rather than multiple-choice questions.
-          </p>
-        </div>
-        <div class="bloom-tags-preview" aria-label="Bloom levels">
-          {% for level in bloom_levels %}
-          <span class="bloom-chip" data-bloom="{{ level }}">{{ level }}</span>
-          {% endfor %}
-        </div>
-      </div>
-    </section>
-
-    <!-- STEP 2: UPLOAD MATERIALS -->
-    <section id="view-upload" class="view-section hidden" aria-labelledby="heading-upload">
-      <div class="section-head section-head-row">
-        <div>
-          <h1 id="heading-upload">Upload learning materials</h1>
-          <p class="section-lead">
-            Selected method: <strong id="upload-method-label">Multiple Choice</strong>.
-            Files are extracted temporarily and immediately deleted — never stored permanently.
-          </p>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Change method</button>
-      </div>
-
-      <div class="upload-layout">
-        <div class="surface-panel">
-          <div
-            id="dropzone"
-            class="dropzone"
-            role="button"
-            tabindex="0"
-            aria-label="Upload PDF, DOCX, PPTX, TXT, or Markdown study files"
-          >
-            <input
-              id="file-input"
-              type="file"
-              class="sr-only"
-              multiple
-              accept=".pdf,.docx,.pptx,.txt,.md"
-            >
-            <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 16V4M7 9l5-5 5 5" />
-              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-            </svg>
-            <p class="dropzone-title">Drop your notes, slides, or PDFs here</p>
-            <p class="dropzone-sub">
-              or <span class="link-accent">browse from your device</span> &middot; PDF, DOCX, PPTX, TXT, MD
+    <!-- LANDING PAGE -->
+    <section id="view-landing" class="view-section">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <span class="hero-pill">Revised Bloom's Taxonomy (2001) + Gemini AI</span>
+            <h1 class="hero-title">Your Handouts. Your Learning. Your Next Achievement.</h1>
+            <p class="hero-lead">
+              Transform your lecture notes, modules, and handouts into intelligent quizzes, interactive flashcards, and personalized learning experiences powered by AI.
             </p>
-          </div>
-
-          <div class="capacity-meter" aria-live="polite">
-            <div class="capacity-head">
-              <span>Combined upload size</span>
-              <span class="tabular-nums" id="upload-size-text">0.00 MB / {{ max_upload_mb }} MB</span>
-            </div>
-            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-size-bar-wrap">
-              <div class="progress-fill" id="upload-size-bar" style="width: 0%;"></div>
-            </div>
-          </div>
-
-          <div id="file-queue-empty" class="empty-state">
-            <p>No documents queued yet. Add one or more study files up to {{ max_upload_mb }} MB combined.</p>
-          </div>
-
-          <ul id="file-queue-list" class="file-list hidden" aria-label="Queued files"></ul>
-
-          <div class="panel-actions">
-            <button type="button" id="extract-btn" class="btn btn-primary" disabled>
-              <span class="btn-label">Extract Study Content</span>
-            </button>
-          </div>
-        </div>
-
-        <aside class="surface-panel" id="extract-summary-panel" aria-live="polite">
-          <h2>Document Analysis</h2>
-          <div id="extract-empty-hint" class="empty-state">
-            <p>Upload and extract your files to inspect word counts, OCR checks, and detected chapters before configuring questions.</p>
-          </div>
-          <div id="extract-result-body" class="hidden">
-            <div class="stat-strip">
-              <div class="stat-box">
-                <span class="stat-label">Extracted Words</span>
-                <strong class="stat-val tabular-nums" id="extract-words">0</strong>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">Detected Chapters</span>
-                <strong class="stat-val tabular-nums" id="extract-chapter-count">0</strong>
-              </div>
-            </div>
-
-            <div id="extract-warnings" class="warning-list hidden"></div>
-
-            <div id="extract-chapters-wrap" class="chapters-preview hidden">
-              <h3>Detected Sections</h3>
-              <div id="extract-chapters-chips" class="chip-group"></div>
-            </div>
-
-            <div class="preview-snippet">
-              <h3>Content Preview</h3>
-              <p id="extract-text-preview"></p>
-            </div>
-
-            <div class="panel-actions">
-              <button type="button" id="proceed-configure-btn" class="btn btn-primary">
-                Configure Reviewer
+            <div class="hero-actions">
+              <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
+                Start Reviewing
+              </button>
+              <button type="button" id="hero-explore-btn" class="btn btn-outline btn-lg">
+                Explore Reviewing Methods
               </button>
             </div>
           </div>
-        </aside>
+
+          <div class="hero-preview surface-panel" id="hero-preview-card" aria-label="Interactive reviewer preview">
+            <div class="preview-top">
+              <span class="bloom-badge">Analyze · Conceptual</span>
+              <span class="preview-label">Sample Preview</span>
+            </div>
+            <p class="preview-question">Why does a Translation Lookaside Buffer (TLB) reduce effective memory access time?</p>
+            <div class="preview-options" id="hero-preview-options">
+              <button type="button" class="preview-opt" data-correct="false">
+                <span class="opt-letter">A.</span>
+                <span>It expands physical RAM capacity</span>
+              </button>
+              <button type="button" class="preview-opt is-correct" data-correct="true">
+                <span class="opt-letter">B.</span>
+                <span>It caches recent virtual-to-physical page translations</span>
+                <span class="opt-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                </span>
+              </button>
+              <button type="button" class="preview-opt" data-correct="false">
+                <span class="opt-letter">C.</span>
+                <span>It compresses page tables on disk</span>
+              </button>
+              <button type="button" class="preview-opt" data-correct="false">
+                <span class="opt-letter">D.</span>
+                <span>It bypasses CPU L1 cache lookups</span>
+              </button>
+            </div>
+            <div class="preview-mastery">
+              <div class="preview-mastery-head">
+                <span>Bloom Mastery</span>
+                <span class="tabular-nums" id="hero-mastery-pct">25%</span>
+              </div>
+              <div class="preview-mastery-track">
+                <div class="preview-mastery-fill is-teal" style="width: 48%;"></div>
+                <div class="preview-mastery-fill is-indigo" style="width: 24%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature Highlights -->
+        <section id="landing-features" class="landing-block" aria-labelledby="features-heading">
+          <div class="block-head">
+            <h2 id="features-heading">Built for Active Academic Mastery</h2>
+            <p>Focused study tools designed around how students actually learn, recall, and apply material.</p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-indigo" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>
+              </span>
+              <h3>AI-Powered Reviewer Generation</h3>
+              <p>Turns dense lecture slides and PDFs into structured practice items grounded strictly in your uploaded content.</p>
+            </article>
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-blue" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+              </span>
+              <h3>Interactive Multiple-Choice Quizzes</h3>
+              <p>Switch seamlessly between Practice Mode with instant feedback and locked Examination Mode.</p>
+            </article>
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-teal" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/></svg>
+              </span>
+              <h3>Smart Flashcards</h3>
+              <p>3D active-recall flip cards with keyboard shortcuts, deck shuffling, and difficult-card review filtering.</p>
+            </article>
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-purple" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              </span>
+              <h3>Revised Bloom's Taxonomy (2001)</h3>
+              <p>Customize cognitive coverage across Remember through Create with real rubric-scored synthesis tasks.</p>
+            </article>
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-emerald" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+              </span>
+              <h3>Learning Performance Analytics</h3>
+              <p>Pinpoint strengths and weak chapters across cognitive processes, knowledge dimensions, and topics.</p>
+            </article>
+            <article class="feature-card surface-panel">
+              <span class="feature-icon is-amber" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/></svg>
+              </span>
+              <h3>Multiple Document Support</h3>
+              <p>Combine PDFs, Word documents, PowerPoint decks, and plain text notes up to 4 MB per session.</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- How It Works -->
+        <section id="landing-how-it-works" class="landing-block" aria-labelledby="how-heading">
+          <div class="block-head">
+            <h2 id="how-heading">How It Works</h2>
+            <p>Five clear steps from raw handouts to targeted exam readiness — zero account required.</p>
+          </div>
+          <ol class="timeline-grid">
+            <li class="timeline-step surface-panel">
+              <span class="timeline-num">1</span>
+              <h3>Choose your reviewing method</h3>
+              <p>Select Multiple Choice, Flashcards, True/False, Identification, Cloze, Short Answer, or Mixed.</p>
+            </li>
+            <li class="timeline-step surface-panel">
+              <span class="timeline-num">2</span>
+              <h3>Upload your learning materials</h3>
+              <p>Drag and drop PDF, DOCX, PPTX, or TXT files. Content is extracted in memory and immediately cleared.</p>
+            </li>
+            <li class="timeline-step surface-panel">
+              <span class="timeline-num">3</span>
+              <h3>Customize your reviewer</h3>
+              <p>Set question count, difficulty, chapter focus, and your exact Revised Bloom's distribution.</p>
+            </li>
+            <li class="timeline-step surface-panel">
+              <span class="timeline-num">4</span>
+              <h3>Let AI generate your reviewer</h3>
+              <p>Gemini constructs balanced prompts, diagnostic distractors, and grading rubrics from your notes.</p>
+            </li>
+            <li class="timeline-step surface-panel">
+              <span class="timeline-num">5</span>
+              <h3>Study &amp; evaluate performance</h3>
+              <p>Practice interactively, review Bloom analytics, retry missed items, and export DOCX or PDF study sheets.</p>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Reviewing Methods Overview -->
+        <section id="landing-methods-overview" class="landing-block" aria-labelledby="methods-overview-heading">
+          <div class="block-head block-head-split">
+            <div>
+              <h2 id="methods-overview-heading">Seven Study Formats, One Cohesive Workspace</h2>
+              <p>Pick the format that matches your exam or memory goal.</p>
+            </div>
+            <button type="button" id="landing-methods-cta" class="btn btn-primary">Choose a Method</button>
+          </div>
+          <div class="mini-methods-grid">
+            {% for method in methods %}
+            <div class="mini-method-card surface-panel">
+              <div class="mini-method-top">
+                <span class="badge">{{ method.badge }}</span>
+                <span class="mini-preview-tag">{{ method.preview }}</span>
+              </div>
+              <h3>{{ method.title }}</h3>
+              <p>{{ method.subtitle }}</p>
+            </div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <!-- About Section -->
+        <section id="landing-about" class="landing-block" aria-labelledby="about-heading">
+          <div class="about-panel surface-panel">
+            <div>
+              <span class="bloom-badge">Academic Framework</span>
+              <h2 id="about-heading">Grounded in Anderson &amp; Krathwohl's Revised Bloom's Taxonomy (2001)</h2>
+              <p>
+                ARAL classifies every generated prompt by the actual mental process required — from factual recall to authentic Create-level design tasks — while keeping sessions stateless, anonymous, and encrypted with AES-256-GCM.
+              </p>
+            </div>
+            <button type="button" id="about-start-btn" class="btn btn-primary">Start Studying Now</button>
+          </div>
+        </section>
       </div>
     </section>
 
-    <!-- STEP 3: CONFIGURE REVIEWER -->
-    <section id="view-configure" class="view-section hidden" aria-labelledby="heading-configure">
-      <div class="section-head section-head-row">
-        <div>
-          <h1 id="heading-configure">Configure your reviewer</h1>
-          <p class="section-lead">
-            Tailor difficulty, Revised Bloom's Taxonomy coverage, and chapter focus for <strong id="config-method-badge">Multiple Choice</strong>.
-          </p>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Switch method</button>
-      </div>
-
-      <form id="configure-form" class="config-grid" novalidate>
-        <div class="surface-panel config-col">
-          <div class="form-group" id="study-mode-group">
-            <label class="field-label">Study Mode</label>
-            <div class="segmented-cards">
-              <label class="choice-card">
-                <input type="radio" name="study_mode" value="practice" checked>
-                <span class="choice-title">Practice Mode</span>
-                <span class="choice-sub">Check answers immediately with instant AI feedback &amp; explanations.</span>
-              </label>
-              <label class="choice-card">
-                <input type="radio" name="study_mode" value="exam">
-                <span class="choice-title">Exam Mode</span>
-                <span class="choice-sub">Answers stay locked and encrypted on the server until you submit.</span>
-              </label>
-            </div>
-            <p id="flashcard-mode-note" class="field-hint hidden">
-              Flashcards support interactive active-recall flipping and self-rating, followed by full mastery analytics.
+    <!-- STEP 1: REVIEWING METHOD SELECTION -->
+    <section id="view-method" class="view-section hidden" aria-labelledby="heading-method">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <h1 id="heading-method">How Would You Like to Study Today?</h1>
+            <p class="section-lead">
+              Choose your preferred reviewing method to begin transforming your learning materials.
             </p>
           </div>
+          <div id="method-selected-indicator" class="selected-indicator hidden" aria-live="polite">
+            Selected: <strong id="method-selected-name">None</strong>
+          </div>
+        </div>
 
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="question-count-input" class="field-label">Number of Items (3–30)</label>
+        <div class="method-grid" id="method-grid">
+          {% for method in methods %}
+          <button
+            type="button"
+            class="method-card"
+            data-method="{{ method.id }}"
+            aria-pressed="false"
+          >
+            <div class="method-card-top">
+              <span class="method-icon-box" aria-hidden="true">
+                {% if method.id == "multiple_choice" %}
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+                {% elif method.id == "flashcards" %}
+                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/></svg>
+                {% elif method.id == "true_false" %}
+                <svg class="icon" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/><path d="M16 16l4 4M20 16l-4 4"/></svg>
+                {% elif method.id == "identification" %}
+                <svg class="icon" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+                {% elif method.id == "fill_in_the_blanks" %}
+                <svg class="icon" viewBox="0 0 24 24"><path d="M4 17h6M14 17h6M4 11h16M4 7h10"/></svg>
+                {% elif method.id == "short_answer" %}
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                {% else %}
+                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                {% endif %}
+              </span>
+              <div class="method-badges-right">
+                <span class="badge">{{ method.badge }}</span>
+                <span class="method-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                </span>
+              </div>
+            </div>
+            <h2 class="method-title">{{ method.title }}</h2>
+            <p class="method-desc">{{ method.subtitle }}</p>
+            <div class="method-preview-chip">{{ method.preview }}</div>
+          </button>
+          {% endfor %}
+        </div>
+
+        <div class="step-action-bar surface-panel">
+          <div class="action-bar-left">
+            <button type="button" id="method-back-btn" class="btn btn-outline">Back to Home</button>
+            <button type="button" id="method-clear-btn" class="btn btn-ghost" disabled>Clear Selection</button>
+          </div>
+          <button type="button" id="method-continue-btn" class="btn btn-primary" disabled>
+            Continue to Upload
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: DOCUMENT UPLOAD -->
+    <section id="view-upload" class="view-section hidden" aria-labelledby="heading-upload">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <h1 id="heading-upload">Bring Your Learning Materials</h1>
+            <p class="section-lead">
+              Upload your handouts, lecture notes, or reviewers for <strong id="upload-method-label">Multiple-Choice Quiz</strong> and let AI transform them into an interactive study experience.
+            </p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Change Method</button>
+        </div>
+
+        <div class="upload-layout">
+          <div class="surface-panel">
+            <div
+              id="dropzone"
+              class="dropzone"
+              role="button"
+              tabindex="0"
+              aria-label="Upload PDF, DOCX, PPTX, TXT, or Markdown study files"
+            >
+              <input
+                id="file-input"
+                type="file"
+                class="sr-only"
+                multiple
+                accept=".pdf,.docx,.pptx,.txt,.md"
+              >
+              <span class="dropzone-icon-wrap" aria-hidden="true">
+                <svg class="dropzone-icon" viewBox="0 0 24 24">
+                  <path d="M12 16V4M7 9l5-5 5 5" />
+                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+              </span>
+              <p class="dropzone-title">Drag and drop your handouts or slides here</p>
+              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT &middot; Max {{ max_upload_mb }} MB combined</p>
+              <button type="button" id="browse-files-btn" class="btn btn-outline btn-sm">Browse Files</button>
+            </div>
+
+            <div class="capacity-meter" aria-live="polite">
+              <div class="capacity-head">
+                <span>Combined upload size</span>
+                <span class="tabular-nums" id="upload-size-text">0.00 MB / {{ max_upload_mb }} MB</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-size-bar-wrap">
+                <div class="progress-fill" id="upload-size-bar" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="file-queue-empty" class="empty-state">
+              <p>No documents queued yet. Add up to {{ max_files }} files ({{ max_upload_mb }} MB total).</p>
+            </div>
+
+            <ul id="file-queue-list" class="file-list hidden" aria-label="Queued files"></ul>
+
+            <div class="panel-actions panel-actions-wrap">
+              <div class="action-bar-left">
+                <button type="button" id="add-more-files-btn" class="btn btn-outline btn-sm hidden">Add More Files</button>
+                <button type="button" id="remove-all-files-btn" class="btn btn-ghost btn-sm hidden">Remove All</button>
+              </div>
+              <button type="button" id="extract-btn" class="btn btn-primary" disabled>
+                Extract Study Content
+              </button>
+            </div>
+          </div>
+
+          <aside class="surface-panel" id="extract-summary-panel" aria-live="polite">
+            <h2>Document Analysis</h2>
+            <div id="extract-empty-hint" class="empty-state">
+              <p>Upload and extract your files to validate readability, inspect word counts, and detect chapters before customizing.</p>
+            </div>
+            <div id="extract-result-body" class="hidden">
+              <div class="upload-confirmed-banner">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+                <span>Documents validated and ready for AI generation</span>
+              </div>
+
+              <div class="stat-strip">
+                <div class="stat-box">
+                  <span class="stat-label">Extracted Words</span>
+                  <strong class="stat-val tabular-nums" id="extract-words">0</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Detected Chapters</span>
+                  <strong class="stat-val tabular-nums" id="extract-chapter-count">0</strong>
+                </div>
+              </div>
+
+              <div id="extract-warnings" class="warning-list hidden"></div>
+
+              <div id="extract-chapters-wrap" class="chapters-preview hidden">
+                <h3>Detected Sections</h3>
+                <div id="extract-chapters-chips" class="chip-group"></div>
+              </div>
+
+              <div class="preview-snippet">
+                <h3>Content Preview</h3>
+                <p id="extract-text-preview"></p>
+              </div>
+
+              <div class="panel-actions">
+                <button type="button" id="proceed-configure-btn" class="btn btn-primary">
+                  Continue to Customize
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: REVIEWER CONFIGURATION -->
+    <section id="view-configure" class="view-section hidden" aria-labelledby="heading-configure">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <h1 id="heading-configure">Customize Your Learning Experience</h1>
+            <p class="section-lead">
+              Fine-tune question count, difficulty, and Revised Bloom's Taxonomy weights for <strong id="config-method-badge">Multiple-Choice Quiz</strong>.
+            </p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Switch Method</button>
+        </div>
+
+        <form id="configure-form" class="config-layout" novalidate>
+          <div class="config-main-col">
+            <!-- A. Number of Questions -->
+            <div class="surface-panel config-card">
+              <div class="config-card-head">
+                <h2>Number of Questions</h2>
+                <span class="count-badge tabular-nums" id="question-count-badge">10 items</span>
+              </div>
               <div class="count-control">
-                <input type="range" id="question-count-range" min="3" max="30" value="10">
-                <input type="number" id="question-count-input" name="question_count" min="3" max="30" value="10" class="input-field input-num tabular-nums">
+                <input type="range" id="question-count-range" min="5" max="50" value="10" aria-label="Number of questions slider">
+                <input type="number" id="question-count-input" name="question_count" min="5" max="50" value="10" class="input-field input-num tabular-nums" aria-label="Number of questions">
               </div>
               <div class="preset-row">
                 <button type="button" class="preset-btn" data-count="5">5</button>
                 <button type="button" class="preset-btn" data-count="10">10</button>
                 <button type="button" class="preset-btn" data-count="15">15</button>
-                <button type="button" class="preset-btn" data-count="20">20</button>
+                <button type="button" class="preset-btn" data-count="25">25</button>
+                <button type="button" class="preset-btn" data-count="40">40</button>
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="difficulty-select" class="field-label">Difficulty</label>
-              <select id="difficulty-select" name="difficulty" class="input-field">
-                <option value="mixed" selected>Mixed (Progressive)</option>
-                <option value="easy">Easy (Foundational)</option>
-                <option value="medium">Medium (Standard)</option>
-                <option value="hard">Hard (Exam Challenge)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group" id="focus-chapters-group">
-            <div class="field-label-row">
-              <label class="field-label">Chapter &amp; Section Focus</label>
-              <button type="button" id="reset-chapters-btn" class="link-btn">All sections</button>
-            </div>
-            <p class="field-hint">Leave unselected to cover every section proportionally, or tap sections to focus.</p>
-            <div id="config-chapters-list" class="chip-group"></div>
-          </div>
-        </div>
-
-        <div class="surface-panel config-col">
-          <div class="form-group">
-            <div class="field-label-row">
-              <label class="field-label">Revised Bloom's Taxonomy (2001) — Cognitive Levels</label>
-              <div class="inline-links">
-                <button type="button" id="bloom-all-btn" class="link-btn">All</button>
-                <button type="button" id="bloom-hot-btn" class="link-btn">Higher-Order</button>
+            <!-- B. Difficulty Selection -->
+            <div class="surface-panel config-card">
+              <h2>Difficulty Level</h2>
+              <div class="difficulty-cards" role="radiogroup" aria-label="Difficulty selection">
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="easy">
+                  <span class="choice-title">Easy</span>
+                  <span class="choice-sub">Focuses on fundamental knowledge and understanding.</span>
+                </label>
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="medium" checked>
+                  <span class="choice-title">Moderate</span>
+                  <span class="choice-sub">Combines understanding, application, and analysis.</span>
+                </label>
+                <label class="choice-card">
+                  <input type="radio" name="difficulty" value="hard">
+                  <span class="choice-title">Difficult</span>
+                  <span class="choice-sub">Emphasizes analytical reasoning, evaluation, and complex problem-solving.</span>
+                </label>
               </div>
             </div>
-            <div class="toggle-chip-grid" id="config-bloom-chips">
-              {% for level in bloom_levels %}
-              <label class="toggle-chip">
-                <input type="checkbox" name="bloom_levels" value="{{ level }}" checked>
-                <span>{{ level }}</span>
-              </label>
-              {% endfor %}
+
+            <!-- C. Bloom's Taxonomy Distribution -->
+            <div class="surface-panel config-card">
+              <div class="config-card-head">
+                <div>
+                  <h2>Revised Bloom's Taxonomy Distribution</h2>
+                  <p class="field-hint">Adjust cognitive weights (must total 100%).</p>
+                </div>
+                <div class="bloom-head-actions">
+                  <span id="bloom-total-badge" class="badge is-valid tabular-nums">Total: 100%</span>
+                  <button type="button" id="bloom-reset-btn" class="link-btn">Reset to Recommended</button>
+                </div>
+              </div>
+
+              <div class="bloom-dist-bar" id="bloom-dist-bar" aria-hidden="true"></div>
+              <div class="bloom-dist-list" id="bloom-dist-list"></div>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="field-label">Knowledge Dimensions</label>
-            <div class="toggle-chip-grid" id="config-knowledge-chips">
-              {% for dim in knowledge_dimensions %}
-              <label class="toggle-chip">
-                <input type="checkbox" name="knowledge_dimensions" value="{{ dim }}" checked>
-                <span>{{ dim }}</span>
-              </label>
-              {% endfor %}
+          <aside class="config-side-col">
+            <!-- D. Additional Settings -->
+            <div class="surface-panel config-card">
+              <h2>Study Mode &amp; Preferences</h2>
+
+              <div class="form-group" id="study-mode-group">
+                <div class="segmented-cards">
+                  <label class="choice-card">
+                    <input type="radio" name="study_mode" value="practice" checked>
+                    <span class="choice-title">Practice Mode</span>
+                    <span class="choice-sub">Immediate answer feedback and explanations.</span>
+                  </label>
+                  <label class="choice-card">
+                    <input type="radio" name="study_mode" value="exam">
+                    <span class="choice-title">Examination Mode</span>
+                    <span class="choice-sub">Answers locked on server until submission.</span>
+                  </label>
+                </div>
+                <p id="flashcard-mode-note" class="field-hint hidden">
+                  Flashcards use interactive 3D flip cards and self-rating.
+                </p>
+              </div>
+
+              <div class="toggles-stack">
+                <label class="switch-row">
+                  <input type="checkbox" id="randomize-order" name="randomize_order">
+                  <span>
+                    <strong>Randomized question order</strong>
+                    <small>Shuffle generated items before starting.</small>
+                  </span>
+                </label>
+
+                <label class="switch-row">
+                  <input type="checkbox" id="show-explanations" name="show_explanations" checked>
+                  <span>
+                    <strong>Display explanations</strong>
+                    <small>Show AI explanations during feedback and review.</small>
+                  </span>
+                </label>
+
+                <label class="switch-row" id="create-task-toggle-wrap">
+                  <input type="checkbox" id="include-create-tasks" name="include_create_tasks" checked>
+                  <span>
+                    <strong>Include scenario-based Create tasks</strong>
+                    <small>Use authentic rubric-graded tasks for Create-level items.</small>
+                  </span>
+                </label>
+              </div>
+
+              <div class="form-group" id="focus-chapters-group">
+                <div class="field-label-row">
+                  <label class="field-label">Chapter / Topic Focus</label>
+                  <button type="button" id="reset-chapters-btn" class="link-btn">All sections</button>
+                </div>
+                <div id="config-chapters-list" class="chip-group"></div>
+              </div>
             </div>
-          </div>
 
-          <div class="form-group" id="create-task-toggle-wrap">
-            <label class="switch-row">
-              <input type="checkbox" id="include-create-tasks" name="include_create_tasks" checked>
-              <span>
-                <strong>Authentic Create-Level Practical Tasks</strong>
-                <small>Include rubric-scored design/scenario prompts instead of forcing Create skills into multiple choice.</small>
-              </span>
-            </label>
-          </div>
-
-          <div class="panel-actions panel-actions-split">
-            <button type="button" class="btn btn-outline" data-go-step="upload">Back to Upload</button>
-            <button type="submit" id="generate-btn" class="btn btn-primary">
-              Generate Reviewer
-            </button>
-          </div>
-        </div>
-      </form>
+            <!-- Live Configuration Summary -->
+            <div class="surface-panel config-card">
+              <h2>Configuration Summary</h2>
+              <dl class="summary-dl" id="config-summary-box"></dl>
+              <div class="panel-actions panel-actions-split">
+                <button type="button" id="config-back-btn" class="btn btn-outline" data-go-step="upload">Back</button>
+                <button type="submit" id="generate-btn" class="btn btn-primary">
+                  Generate Reviewer
+                </button>
+              </div>
+            </div>
+          </aside>
+        </form>
+      </div>
     </section>
 
-    <!-- STEP 4: GENERATING -->
+    <!-- STEP 4: AI GENERATION EXPERIENCE -->
     <section id="view-generate" class="view-section hidden" aria-labelledby="heading-generate" aria-live="polite">
-      <div class="surface-panel generating-panel">
-        <div class="spinner-ring" aria-hidden="true"></div>
-        <h1 id="heading-generate">Generating your reviewer</h1>
-        <p id="generating-status" class="section-lead">
-          Analyzing chapters, crafting questions across Revised Bloom's Taxonomy (2001), and sealing your anonymous encrypted session...
-        </p>
-        <div class="skeleton-stack" aria-hidden="true">
-          <div class="skeleton-line w-80"></div>
-          <div class="skeleton-line w-60"></div>
-          <div class="skeleton-line w-90"></div>
+      <div class="container">
+        <div class="surface-panel generating-panel">
+          <div class="gen-badge">Gemini AI Engine</div>
+          <h1 id="heading-generate">Preparing Your Personalized Reviewer</h1>
+          <p id="generating-status" class="section-lead">
+            Analyzing your extracted study material and building Revised Bloom's Taxonomy items...
+          </p>
+
+          <div class="gen-progress-wrap">
+            <div class="progress-track">
+              <div class="progress-fill" id="gen-progress-bar" style="width: 38%;"></div>
+            </div>
+            <span class="tabular-nums gen-pct" id="gen-progress-pct">In Progress</span>
+          </div>
+
+          <ol class="gen-stages" id="gen-stages-list">
+            <li class="gen-stage is-done" data-stage="1"><span class="stage-dot"></span><span>Reading uploaded documents</span></li>
+            <li class="gen-stage is-done" data-stage="2"><span class="stage-dot"></span><span>Extracting important concepts</span></li>
+            <li class="gen-stage is-done" data-stage="3"><span class="stage-dot"></span><span>Organizing topics and chapters</span></li>
+            <li class="gen-stage is-active" data-stage="4"><span class="stage-dot"></span><span>Applying Revised Bloom's Taxonomy</span></li>
+            <li class="gen-stage" data-stage="5"><span class="stage-dot"></span><span>Generating learning activities</span></li>
+            <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Validating questions and answers</span></li>
+            <li class="gen-stage" data-stage="7"><span class="stage-dot"></span><span>Preparing your reviewer</span></li>
+          </ol>
+
+          <div id="gen-skeleton" class="skeleton-stack" aria-hidden="true">
+            <div class="skeleton-line w-80"></div>
+            <div class="skeleton-line w-60"></div>
+          </div>
+
+          <div id="gen-error-panel" class="gen-error-panel hidden">
+            <p id="gen-error-text"></p>
+            <div class="confirm-actions">
+              <button type="button" id="gen-back-btn" class="btn btn-outline">Back to Settings</button>
+              <button type="button" id="gen-retry-btn" class="btn btn-primary">Retry Generation</button>
+            </div>
+          </div>
+
+          <div id="gen-complete-panel" class="gen-complete-panel hidden">
+            <div class="complete-check" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <p class="complete-msg">Your personalized reviewer is ready!</p>
+            <button type="button" id="gen-start-study-btn" class="btn btn-primary btn-lg">Start Reviewing</button>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- STEP 5: STUDY WORKSPACE -->
     <section id="view-study" class="view-section hidden" aria-labelledby="study-session-title">
-      <div class="study-topbar surface-panel">
-        <div class="study-meta">
-          <h1 id="study-session-title">Study Reviewer</h1>
-          <div class="study-badges">
-            <span class="badge" id="study-method-badge">Multiple Choice</span>
-            <span class="badge" id="study-mode-badge">Practice Mode</span>
-            <span class="badge tabular-nums" id="study-progress-badge">0 / 0 Answered</span>
-          </div>
-        </div>
-        <div class="study-controls">
-          <span class="timer-pill tabular-nums" id="study-timer" aria-label="Elapsed study time">00:00</span>
-          <button type="button" id="finish-study-btn" class="btn btn-primary btn-sm">
-            Submit &amp; View Results
-          </button>
-        </div>
-      </div>
-
-      <!-- Flashcard Study Mode -->
-      <div id="flashcard-workspace" class="hidden">
-        <div class="flashcard-stage">
-          <div id="flashcard-card" class="flashcard" tabindex="0" role="button" aria-label="Flip flashcard (Space)">
-            <div class="flashcard-face flashcard-front">
-              <div class="card-meta-row">
-                <span class="bloom-chip" id="fc-bloom-front">Understand</span>
-                <span class="badge" id="fc-knowledge-front">Conceptual</span>
-                <span class="chapter-crumb" id="fc-chapter-front">Chapter</span>
-              </div>
-              <div class="flashcard-content">
-                <p class="flashcard-prompt" id="fc-prompt-text"></p>
-              </div>
-              <div class="flashcard-hint">Click card or press Space to reveal answer</div>
+      <div class="container">
+        <div class="study-topbar surface-panel">
+          <div class="study-meta">
+            <h1 id="study-session-title">Study Reviewer</h1>
+            <div class="study-badges">
+              <span class="badge" id="study-method-badge">Multiple Choice</span>
+              <span class="badge" id="study-mode-badge">Practice Mode</span>
+              <span class="badge tabular-nums" id="study-progress-badge">0 / 0 Answered</span>
             </div>
-
-            <div class="flashcard-face flashcard-back">
-              <div class="card-meta-row">
-                <span class="bloom-chip" id="fc-bloom-back">Understand</span>
-                <span class="badge" id="fc-knowledge-back">Conceptual</span>
-                <span class="chapter-crumb" id="fc-chapter-back">Chapter</span>
-              </div>
-              <div class="flashcard-answer-block">
-                <p class="fc-answer" id="fc-answer-text"></p>
-                <p class="fc-takeaway hidden" id="fc-takeaway-text"></p>
-                <p class="fc-explanation" id="fc-explanation-text"></p>
-                <p class="fc-rationale" id="fc-rationale-text"></p>
-              </div>
-              <div class="flashcard-rate-row">
-                <button type="button" id="fc-rate-review" class="btn btn-outline btn-sm">Needs Review (1)</button>
-                <button type="button" id="fc-rate-mastered" class="btn btn-primary btn-sm">Mastered (2)</button>
-              </div>
+            <div class="study-progress-track">
+              <div class="progress-fill" id="study-progress-bar" style="width: 0%;"></div>
             </div>
           </div>
-        </div>
-
-        <div class="study-nav-bar">
-          <button type="button" id="fc-prev-btn" class="btn btn-outline">Previous</button>
-          <span class="tabular-nums" id="fc-counter">Card 1 of 10</span>
-          <button type="button" id="fc-flip-btn" class="btn btn-outline">Flip Card</button>
-          <button type="button" id="fc-next-btn" class="btn btn-primary">Next Card</button>
-        </div>
-      </div>
-
-      <!-- Quiz / Exam / Short Answer / Mixed Workspace -->
-      <div id="quiz-workspace" class="quiz-layout hidden">
-        <div class="surface-panel question-panel">
-          <div class="question-head">
-            <div class="question-tags">
-              <span class="q-number tabular-nums" id="q-number-label">Question 1 of 10</span>
-              <span class="badge" id="q-type-badge">Multiple Choice</span>
-              <span class="bloom-chip" id="q-bloom-badge">Analyze</span>
-              <span class="badge" id="q-knowledge-badge">Conceptual</span>
-              <span class="badge tabular-nums" id="q-points-badge">1 pt</span>
-            </div>
-            <button type="button" id="q-flag-btn" class="btn btn-ghost btn-sm" aria-pressed="false">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                <line x1="4" y1="22" x2="4" y2="15" />
-              </svg>
-              <span>Flag</span>
+          <div class="study-controls">
+            <span class="timer-pill tabular-nums" id="study-timer" aria-label="Elapsed study time">00:00</span>
+            <button type="button" id="study-exit-btn" class="btn btn-outline btn-sm">Exit</button>
+            <button type="button" id="finish-study-btn" class="btn btn-primary btn-sm">
+              Submit &amp; View Results
             </button>
           </div>
+        </div>
 
-          <p class="question-chapter" id="q-chapter-topic"></p>
-          <h2 class="question-prompt" id="q-prompt"></h2>
-
-          <div id="q-answer-area" class="answer-area"></div>
-
-          <div id="q-rubric-box" class="rubric-box hidden">
-            <h3>Assessment Rubric</h3>
-            <ul id="q-rubric-list"></ul>
-          </div>
-
-          <div id="q-practice-actions" class="practice-actions hidden">
-            <button type="button" id="q-check-btn" class="btn btn-outline">Check Answer</button>
-          </div>
-
-          <div id="q-feedback-box" class="feedback-box hidden" aria-live="polite"></div>
-
-          <div id="submit-confirm-bar" class="confirm-bar hidden" role="region" aria-label="Confirm submission">
-            <p id="submit-confirm-text"></p>
-            <div class="confirm-actions">
-              <button type="button" id="confirm-cancel-btn" class="btn btn-outline btn-sm">Keep Studying</button>
-              <button type="button" id="confirm-submit-btn" class="btn btn-primary btn-sm">Submit Anyway</button>
+        <!-- Flashcard Study Mode -->
+        <div id="flashcard-workspace" class="hidden">
+          <div class="flashcard-toolbar">
+            <span class="tabular-nums" id="fc-counter">Card 1 of 10</span>
+            <div class="flashcard-toolbar-btns">
+              <button type="button" id="fc-shuffle-btn" class="btn btn-outline btn-sm">Shuffle Deck</button>
+              <button type="button" id="fc-filter-difficult-btn" class="btn btn-outline btn-sm hidden">Difficult Only</button>
             </div>
           </div>
 
-          <div class="question-footer">
-            <button type="button" id="q-prev-btn" class="btn btn-outline">Previous</button>
-            <button type="button" id="q-next-btn" class="btn btn-primary">Next</button>
+          <div class="flashcard-stage" id="flashcard-stage">
+            <div id="flashcard-card" class="flashcard" tabindex="0" role="button" aria-label="Flip flashcard (Space)">
+              <div class="flashcard-face flashcard-front">
+                <div class="card-meta-row">
+                  <span class="badge tabular-nums" id="fc-card-num">Card #1</span>
+                  <span class="bloom-badge" id="fc-bloom-front">Understand</span>
+                  <span class="badge" id="fc-knowledge-front">Conceptual</span>
+                  <span class="chapter-crumb" id="fc-chapter-front">Chapter</span>
+                </div>
+                <div class="flashcard-content">
+                  <p class="flashcard-prompt" id="fc-prompt-text"></p>
+                </div>
+                <div class="flashcard-hint">Tap or click card (or press Space) to reveal answer</div>
+              </div>
+
+              <div class="flashcard-face flashcard-back">
+                <div class="card-meta-row">
+                  <span class="bloom-badge" id="fc-bloom-back">Understand</span>
+                  <span class="badge" id="fc-knowledge-back">Conceptual</span>
+                  <span class="chapter-crumb" id="fc-chapter-back">Chapter</span>
+                </div>
+                <div class="flashcard-answer-block">
+                  <p class="fc-answer" id="fc-answer-text"></p>
+                  <p class="fc-takeaway hidden" id="fc-takeaway-text"></p>
+                  <p class="fc-explanation" id="fc-explanation-text"></p>
+                  <p class="fc-rationale" id="fc-rationale-text"></p>
+                </div>
+                <div class="flashcard-rate-row">
+                  <button type="button" id="fc-rate-review" class="btn btn-warning-outline btn-sm">Need More Review (1)</button>
+                  <button type="button" id="fc-rate-mastered" class="btn btn-success btn-sm">Know It (2)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="study-nav-bar" id="fc-nav-bar">
+            <button type="button" id="fc-prev-btn" class="btn btn-outline">Previous</button>
+            <button type="button" id="fc-flip-btn" class="btn btn-outline">Flip Card</button>
+            <button type="button" id="fc-next-btn" class="btn btn-primary">Next Card</button>
+          </div>
+
+          <div id="fc-deck-summary" class="surface-panel fc-summary hidden">
+            <h2>Flashcard Deck Complete</h2>
+            <div class="summary-metrics fc-summary-metrics">
+              <div class="metric-card">
+                <span class="metric-label">Total Cards</span>
+                <span class="metric-value tabular-nums" id="fc-summary-total">0</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Know It</span>
+                <span class="metric-value tabular-nums is-good-text" id="fc-summary-know">0</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Need More Review</span>
+                <span class="metric-value tabular-nums is-warn-text" id="fc-summary-review">0</span>
+              </div>
+            </div>
+            <div class="fc-summary-actions">
+              <button type="button" id="fc-restart-btn" class="btn btn-outline">Restart Review</button>
+              <button type="button" id="fc-review-difficult-btn" class="btn btn-outline hidden">Review Difficult Cards</button>
+              <button type="button" id="fc-finish-summary-btn" class="btn btn-primary">View Performance Analytics</button>
+            </div>
           </div>
         </div>
 
-        <aside class="surface-panel navigator-panel" aria-label="Question navigator">
-          <div class="nav-panel-head">
-            <h2>Question Navigator</h2>
-            <span class="tabular-nums" id="nav-answered-count">0/0</span>
+        <!-- Quiz / Exam / Short Answer / Mixed Workspace -->
+        <div id="quiz-workspace" class="quiz-layout hidden">
+          <div class="surface-panel question-panel">
+            <div class="question-head">
+              <div class="question-tags">
+                <span class="q-number tabular-nums" id="q-number-label">Question 1 of 10</span>
+                <span class="badge" id="q-type-badge">Multiple Choice</span>
+                <span class="bloom-badge" id="q-bloom-badge">Analyze</span>
+                <span class="badge" id="q-difficulty-badge">Moderate</span>
+                <span class="badge" id="q-knowledge-badge">Conceptual</span>
+                <span class="badge tabular-nums" id="q-points-badge">1 pt</span>
+              </div>
+              <button type="button" id="q-flag-btn" class="btn btn-ghost btn-sm" aria-pressed="false">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                  <line x1="4" y1="22" x2="4" y2="15" />
+                </svg>
+                <span>Flag</span>
+              </button>
+            </div>
+
+            <p class="question-chapter" id="q-chapter-topic"></p>
+            <h2 class="question-prompt" id="q-prompt"></h2>
+
+            <div id="q-answer-area" class="answer-area"></div>
+            <p id="q-char-counter" class="char-counter tabular-nums hidden"></p>
+
+            <div id="q-rubric-box" class="rubric-box hidden">
+              <h3>Assessment Rubric</h3>
+              <ul id="q-rubric-list"></ul>
+            </div>
+
+            <div id="q-practice-actions" class="practice-actions hidden">
+              <button type="button" id="q-check-btn" class="btn btn-outline">Check Answer</button>
+            </div>
+
+            <div id="q-feedback-box" class="feedback-box hidden" aria-live="polite"></div>
+
+            <div class="question-footer">
+              <button type="button" id="q-prev-btn" class="btn btn-outline">Previous</button>
+              <button type="button" id="q-next-btn" class="btn btn-primary">Next</button>
+            </div>
           </div>
-          <div class="nav-grid" id="q-nav-grid"></div>
-          <div class="nav-legend">
-            <span><i class="dot dot-current"></i> Current</span>
-            <span><i class="dot dot-answered"></i> Answered</span>
-            <span><i class="dot dot-flagged"></i> Flagged</span>
-          </div>
-        </aside>
+
+          <aside class="surface-panel navigator-panel" aria-label="Question navigator">
+            <div class="nav-panel-head">
+              <h2>Question Navigator</h2>
+              <span class="tabular-nums" id="nav-answered-count">0/0</span>
+            </div>
+            <div class="nav-grid" id="q-nav-grid"></div>
+            <div class="nav-legend">
+              <span><i class="dot dot-current"></i> Current</span>
+              <span><i class="dot dot-answered"></i> Answered</span>
+              <span><i class="dot dot-flagged"></i> Flagged</span>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
 
     <!-- STEP 6: RESULTS & ANALYTICS -->
     <section id="view-results" class="view-section hidden" aria-labelledby="heading-results">
-      <div class="results-header surface-panel">
-        <div>
-          <h1 id="heading-results">Performance Analytics</h1>
-          <p class="section-lead" id="results-subtitle"></p>
-        </div>
-        <div class="results-actions no-print">
-          <button type="button" id="study-same-notes-btn" class="btn btn-outline">New Method (Same Notes)</button>
-          <button type="button" id="results-clear-btn" class="btn btn-ghost">Start Over</button>
-        </div>
-      </div>
-
-      <div class="summary-metrics" id="results-summary-cards"></div>
-
-      <div class="export-bar surface-panel no-print">
-        <div class="export-left">
-          <h2>Download Study Materials</h2>
-          <label class="checkbox-inline">
-            <input type="checkbox" id="export-include-answers" checked>
-            <span>Include answer key, rubrics &amp; AI explanations</span>
-          </label>
-        </div>
-        <div class="export-buttons">
-          <button type="button" id="export-docx-btn" class="btn btn-outline btn-sm">Download DOCX</button>
-          <button type="button" id="export-md-btn" class="btn btn-outline btn-sm">Download Markdown</button>
-          <button type="button" id="export-pdf-btn" class="btn btn-primary btn-sm">Print / Save as PDF</button>
-        </div>
-      </div>
-
-      <div class="analytics-grid">
-        <div class="surface-panel">
-          <h2>Cognitive Mastery (Revised Bloom's 2001)</h2>
-          <div id="chart-bloom" class="bar-list"></div>
-        </div>
-
-        <div class="surface-panel">
-          <h2>Knowledge Dimensions</h2>
-          <div id="chart-knowledge" class="bar-list"></div>
-        </div>
-      </div>
-
-      <div class="surface-panel">
-        <h2>Bloom Cognitive &times; Knowledge Matrix</h2>
-        <p class="field-hint">Accuracy and item counts mapped across all six cognitive processes and four knowledge dimensions.</p>
-        <div class="matrix-scroll">
-          <table class="bloom-matrix" id="bloom-matrix-table"></table>
-        </div>
-      </div>
-
-      <div class="analytics-grid">
-        <div class="surface-panel">
-          <h2>Chapter &amp; Topic Breakdown</h2>
-          <div id="chart-topics" class="bar-list"></div>
-        </div>
-
-        <div class="surface-panel">
-          <h2>Strengths &amp; Priority Review</h2>
-          <div id="recommendations-panel" class="rec-columns"></div>
-        </div>
-      </div>
-
-      <div class="surface-panel">
-        <div class="review-list-head">
-          <h2>Item-by-Item Review</h2>
-          <div class="filter-tabs no-print" id="review-filter-tabs" role="tablist">
-            <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
-            <button type="button" class="filter-tab" data-filter="needs_review" role="tab" aria-selected="false">Needs Review</button>
-            <button type="button" class="filter-tab" data-filter="correct" role="tab" aria-selected="false">Correct</button>
-            <button type="button" class="filter-tab" data-filter="create" role="tab" aria-selected="false">Create Tasks</button>
+      <div class="container">
+        <div class="results-header surface-panel">
+          <div>
+            <h1 id="heading-results">Your Learning Performance</h1>
+            <p class="section-lead" id="results-subtitle"></p>
+          </div>
+          <div class="results-actions no-print">
+            <button type="button" id="retry-incorrect-btn" class="btn btn-primary hidden">Retry Incorrect Questions</button>
+            <button type="button" id="study-same-notes-btn" class="btn btn-outline">Generate Another Reviewer</button>
+            <button type="button" id="results-review-scroll-btn" class="btn btn-outline">Review Answers</button>
+            <button type="button" id="results-home-btn" class="btn btn-ghost">Return to Home</button>
           </div>
         </div>
-        <div id="results-items-list" class="review-items"></div>
+
+        <div class="summary-metrics" id="results-summary-cards"></div>
+
+        <div class="export-bar surface-panel no-print">
+          <div class="export-left">
+            <h2>Download Results &amp; Study Sheet</h2>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="export-include-answers" checked>
+              <span>Include answer key, rubrics &amp; AI explanations</span>
+            </label>
+          </div>
+          <div class="export-buttons">
+            <button type="button" id="export-docx-btn" class="btn btn-outline btn-sm">Download DOCX</button>
+            <button type="button" id="export-md-btn" class="btn btn-outline btn-sm">Download Markdown</button>
+            <button type="button" id="export-pdf-btn" class="btn btn-primary btn-sm">Print / Save as PDF</button>
+          </div>
+        </div>
+
+        <div class="analytics-grid">
+          <div class="surface-panel">
+            <h2>Bloom's Taxonomy Performance</h2>
+            <p class="field-hint">Accuracy across every cognitive process level.</p>
+            <div id="chart-bloom" class="bar-list"></div>
+          </div>
+
+          <div class="surface-panel">
+            <h2>Knowledge Dimensions</h2>
+            <p class="field-hint">Factual, conceptual, procedural, and metacognitive mastery.</p>
+            <div id="chart-knowledge" class="bar-list"></div>
+          </div>
+        </div>
+
+        <div class="surface-panel">
+          <h2>Bloom Cognitive &times; Knowledge Matrix</h2>
+          <p class="field-hint">Performance mapped across cognitive processes and knowledge dimensions.</p>
+          <div class="matrix-scroll">
+            <table class="bloom-matrix" id="bloom-matrix-table"></table>
+          </div>
+        </div>
+
+        <div class="analytics-grid">
+          <div class="surface-panel">
+            <h2>Topic Performance</h2>
+            <div id="chart-topics" class="bar-list"></div>
+          </div>
+
+          <div class="surface-panel">
+            <h2>Personalized Recommendations</h2>
+            <div id="recommendations-panel" class="rec-columns"></div>
+          </div>
+        </div>
+
+        <div class="surface-panel" id="results-review-section">
+          <div class="review-list-head">
+            <h2>Item-by-Item Review</h2>
+            <div class="filter-tabs no-print" id="review-filter-tabs" role="tablist">
+              <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
+              <button type="button" class="filter-tab" data-filter="needs_review" role="tab" aria-selected="false">Needs Review</button>
+              <button type="button" class="filter-tab" data-filter="correct" role="tab" aria-selected="false">Correct</button>
+              <button type="button" class="filter-tab" data-filter="create" role="tab" aria-selected="false">Create Tasks</button>
+            </div>
+          </div>
+          <div id="results-items-list" class="review-items"></div>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="app-footer no-print">
-    <div class="container footer-inner">
-      <span>ARAL &mdash; Anonymous Vercel Python &amp; Gemini Study Reviewer</span>
-      <span>No accounts &middot; Encrypted stateless sessions &middot; Files cleared after extraction</span>
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <strong>ARAL — AI Study Reviewer</strong>
+        <p>Interactive academic reviewing built with Python, FastAPI, Google Gemini API, and Vercel.</p>
+      </div>
+      <div class="footer-meta">
+        <span>Framework: Revised Bloom's Taxonomy (Anderson &amp; Krathwohl, 2001)</span>
+        <span>Privacy: Anonymous stateless sessions &middot; Documents deleted immediately after extraction</span>
+        <span>&copy; 2026 ARAL Academic Reviewer</span>
+      </div>
     </div>
   </footer>
+
+  <!-- Reusable Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-dialog surface-panel">
+      <div class="modal-head">
+        <h2 id="confirm-modal-title">Confirm Action</h2>
+        <button type="button" id="confirm-modal-close" class="btn-icon-only" aria-label="Close modal">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="confirm-modal-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-modal-cancel" class="btn btn-outline">Cancel</button>
+        <button type="button" id="confirm-modal-ok" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/js/app.js" defer></script>
 </body>

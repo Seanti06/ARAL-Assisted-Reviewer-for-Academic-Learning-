@@ -180,13 +180,15 @@ class GenerateRequest(BaseModel):
     method: ReviewMethod
     study_mode: StudyMode = "practice"
     difficulty: DifficultyLevel = "mixed"
-    question_count: int = Field(default=10, ge=3, le=30)
+    question_count: int = Field(default=10, ge=3, le=50)
     bloom_levels: list[BloomLevel] = Field(default_factory=lambda: list(BLOOM_LEVELS))
+    bloom_distribution: dict[BloomLevel, int] | None = None
     knowledge_dimensions: list[KnowledgeDimension] = Field(
         default_factory=lambda: list(KNOWLEDGE_DIMENSIONS)
     )
     focus_chapters: list[str] = Field(default_factory=list)
     include_create_tasks: bool = True
+    randomize_order: bool = False
 
     @field_validator("bloom_levels")
     @classmethod
@@ -381,6 +383,11 @@ class ExportRequest(BaseModel):
 
 class ClearSessionRequest(BaseModel):
     session_token: str | None = None
+
+
+class RetryIncorrectRequest(BaseModel):
+    session_token: str = Field(..., min_length=10)
+    incorrect_item_ids: list[str] = Field(..., min_length=1)
 
 
 class ClearSessionResponse(BaseModel):
