@@ -1,4 +1,4 @@
-"""FastAPI entry point for ARAL (Vercel zero-config Python 3.12 deployment)."""
+"""FastAPI entry point for ARAL (Vercel zero-config Python 3.14 deployment)."""
 
 from __future__ import annotations
 
