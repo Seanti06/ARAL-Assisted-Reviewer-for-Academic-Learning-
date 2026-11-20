@@ -39,7 +39,6 @@
       <nav class="top-nav" aria-label="Primary navigation">
         <button type="button" class="nav-link" id="nav-how-btn">How It Works</button>
         <button type="button" class="nav-link" id="nav-methods-btn">Reviewing Methods</button>
-        <button type="button" class="nav-link" id="nav-about-btn">About</button>
       </nav>
 
       <div class="header-actions">
@@ -317,18 +316,6 @@
           </div>
         </section>
 
-        <!-- About Section -->
-        <section id="landing-about" class="landing-block" aria-labelledby="about-heading">
-          <div class="about-panel surface-panel">
-            <div>
-              <h2 id="about-heading">Built for Students of All Ages</h2>
-              <p>
-                No accounts, no clutter, and your uploaded files are cleared immediately after processing.
-              </p>
-            </div>
-            <button type="button" id="about-start-btn" class="btn btn-primary">Start Reviewing</button>
-          </div>
-        </section>
       </div>
     </section>
 
@@ -536,12 +523,12 @@
                 </label>
                 <label class="choice-card">
                   <input type="radio" name="difficulty" value="medium" checked>
-                  <span class="choice-title">Moderate</span>
+                  <span class="choice-title">Medium</span>
                   <span class="choice-sub">Balanced application &amp; concepts.</span>
                 </label>
                 <label class="choice-card">
                   <input type="radio" name="difficulty" value="hard">
-                  <span class="choice-title">Difficult</span>
+                  <span class="choice-title">Hard</span>
                   <span class="choice-sub">Deep analysis &amp; problem-solving.</span>
                 </label>
               </div>
@@ -780,10 +767,6 @@
               <div class="question-tags">
                 <span class="q-number tabular-nums" id="q-number-label">Question 1 of 10</span>
                 <span class="badge" id="q-type-badge">Multiple Choice</span>
-                <span class="bloom-badge" id="q-bloom-badge">Analyze</span>
-                <span class="badge" id="q-difficulty-badge">Moderate</span>
-                <span class="badge" id="q-knowledge-badge">Conceptual</span>
-                <span class="badge tabular-nums" id="q-points-badge">1 pt</span>
               </div>
               <button type="button" id="q-flag-btn" class="btn btn-ghost btn-sm" aria-pressed="false">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -836,12 +819,12 @@
     <!-- STEP 6: RESULTS & ANALYTICS -->
     <section id="view-results" class="view-section hidden" aria-labelledby="heading-results">
       <div class="container">
-        <div class="results-header surface-panel">
+        <div class="results-header surface-panel no-print">
           <div>
             <h1 id="heading-results">Your Learning Performance</h1>
             <p class="section-lead" id="results-subtitle"></p>
           </div>
-          <div class="results-actions no-print">
+          <div class="results-actions">
             <button type="button" id="retry-incorrect-btn" class="btn btn-primary hidden">Retry Incorrect Questions</button>
             <button type="button" id="study-same-notes-btn" class="btn btn-outline">Generate Another Reviewer</button>
             <button type="button" id="results-review-scroll-btn" class="btn btn-outline">Review Answers</button>
@@ -849,24 +832,19 @@
           </div>
         </div>
 
-        <div class="summary-metrics" id="results-summary-cards"></div>
+        <div class="summary-metrics no-print" id="results-summary-cards"></div>
 
         <div class="export-bar surface-panel no-print">
           <div class="export-left">
-            <h2>Download Results &amp; Study Sheet</h2>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="export-include-answers" checked>
-              <span>Include answer key, rubrics &amp; AI explanations</span>
-            </label>
+            <h2>Save Study Reviewer</h2>
+            <p class="field-hint">Export all questions and their correct answers in order as a PDF.</p>
           </div>
           <div class="export-buttons">
-            <button type="button" id="export-docx-btn" class="btn btn-outline btn-sm">Download DOCX</button>
-            <button type="button" id="export-md-btn" class="btn btn-outline btn-sm">Download Markdown</button>
-            <button type="button" id="export-pdf-btn" class="btn btn-primary btn-sm">Print / Save as PDF</button>
+            <button type="button" id="export-pdf-btn" class="btn btn-primary">Save as PDF</button>
           </div>
         </div>
 
-        <div class="analytics-grid">
+        <div class="analytics-grid no-print">
           <div class="surface-panel">
             <h2>Bloom's Taxonomy Performance</h2>
             <p class="field-hint">Accuracy across every cognitive process level.</p>
@@ -880,7 +858,7 @@
           </div>
         </div>
 
-        <div class="surface-panel">
+        <div class="surface-panel no-print">
           <h2>Bloom Cognitive &times; Knowledge Matrix</h2>
           <p class="field-hint">Performance mapped across cognitive processes and knowledge dimensions.</p>
           <div class="matrix-scroll">
@@ -888,7 +866,7 @@
           </div>
         </div>
 
-        <div class="analytics-grid">
+        <div class="analytics-grid no-print">
           <div class="surface-panel">
             <h2>Topic Performance</h2>
             <div id="chart-topics" class="bar-list"></div>
@@ -900,10 +878,10 @@
           </div>
         </div>
 
-        <div class="surface-panel" id="results-review-section">
+        <div class="surface-panel no-print" id="results-review-section">
           <div class="review-list-head">
             <h2>Item-by-Item Review</h2>
-            <div class="filter-tabs no-print" id="review-filter-tabs" role="tablist">
+            <div class="filter-tabs" id="review-filter-tabs" role="tablist">
               <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
               <button type="button" class="filter-tab" data-filter="needs_review" role="tab" aria-selected="false">Needs Review</button>
               <button type="button" class="filter-tab" data-filter="correct" role="tab" aria-selected="false">Correct</button>
@@ -912,6 +890,8 @@
           </div>
           <div id="results-items-list" class="review-items"></div>
         </div>
+
+        <div id="print-study-sheet" class="print-only" aria-hidden="true"></div>
       </div>
     </section>
   </main>

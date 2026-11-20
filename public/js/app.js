@@ -18,9 +18,9 @@
 
   const DIFFICULTY_LABELS = {
     easy: "Easy",
-    medium: "Moderate",
-    hard: "Difficult",
-    mixed: "Moderate",
+    medium: "Medium",
+    hard: "Hard",
+    mixed: "Medium",
   };
 
   const TYPE_LABELS = {
@@ -311,13 +311,11 @@
 
     $("nav-how-btn").addEventListener("click", () => scrollToLandingSection("landing-how-it-works"));
     $("nav-methods-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
-    $("nav-about-btn").addEventListener("click", () => scrollToLandingSection("landing-about"));
 
     const startFlow = () => goToStep("method");
     $("nav-start-btn").addEventListener("click", startFlow);
     $("hero-start-btn").addEventListener("click", startFlow);
     $("landing-methods-cta").addEventListener("click", startFlow);
-    $("about-start-btn").addEventListener("click", startFlow);
     $("hero-explore-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
 
     document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
@@ -970,10 +968,6 @@
 
     $("q-number-label").textContent = `Question ${state.currentIndex + 1} of ${items.length}`;
     $("q-type-badge").textContent = TYPE_LABELS[item.item_type] || item.item_type;
-    $("q-bloom-badge").textContent = item.bloom_level;
-    $("q-difficulty-badge").textContent = DIFFICULTY_LABELS[state.reviewer.difficulty] || "Moderate";
-    $("q-knowledge-badge").textContent = item.knowledge_dimension;
-    $("q-points-badge").textContent = `${item.points} pt${item.points === 1 ? "" : "s"}`;
     $("q-chapter-topic").textContent = `${item.chapter} · ${item.topic}`;
     $("q-prompt").textContent = item.prompt;
 
@@ -1502,6 +1496,38 @@
     `;
 
     renderReviewItemsList();
+    renderPrintStudySheet();
+  }
+
+  function renderPrintStudySheet() {
+    const sheet = $("print-study-sheet");
+    const items = state.results || [];
+    if (!sheet || !items.length) return;
+
+    const title = (state.reviewer && state.reviewer.title) || "ARAL Study Reviewer";
+    const rowsHtml = items
+      .map((item, idx) => {
+        const num = idx + 1;
+        const optsHtml =
+          item.options && item.options.length
+            ? `<ol class="print-opts" type="A">${item.options
+                .map((opt) => `<li>${escapeHtml(opt)}</li>`)
+                .join("")}</ol>`
+            : "";
+        const answerText = item.model_answer || item.correct_answer;
+        return `<div class="print-item">
+          <p class="print-q">${num}. ${escapeHtml(item.prompt)}</p>
+          ${optsHtml}
+          <p class="print-ans"><strong>Correct Answer:</strong> ${escapeHtml(answerText)}</p>
+        </div>`;
+      })
+      .join("");
+
+    sheet.innerHTML = `
+      <h1 class="print-sheet-title">${escapeHtml(title)}</h1>
+      <p class="print-sheet-meta">${escapeHtml(METHOD_LABELS[state.reviewer.method] || "")} &middot; ${items.length} Questions &amp; Answer Key</p>
+      ${rowsHtml}
+    `;
   }
 
   function renderReviewItemsList() {
@@ -1587,44 +1613,6 @@
     }
   }
 
-  async function downloadExport(format) {
-    clearAlert();
-    const includeAnswers = $("export-include-answers").checked;
-    const btn = format === "docx" ? $("export-docx-btn") : $("export-md-btn");
-    setButtonLoading(btn, true, "Preparing...");
-    try {
-      const response = await fetch("/api/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_token: state.sessionToken,
-          format,
-          include_answers: includeAnswers,
-          results: state.results,
-          analytics: state.analytics,
-        }),
-      });
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.detail || "Export failed.");
-      }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `aral-reviewer.${format === "docx" ? "docx" : "md"}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast(`Downloaded ${format.toUpperCase()} study sheet`, "success");
-    } catch (err) {
-      showAlert(err.message);
-    } finally {
-      setButtonLoading(btn, false);
-    }
-  }
-
   async function clearAllSession() {
     stopTimer();
     try {
@@ -1673,9 +1661,10 @@
     });
 
     $("retry-incorrect-btn").addEventListener("click", retryIncorrectQuestions);
-    $("export-docx-btn").addEventListener("click", () => downloadExport("docx"));
-    $("export-md-btn").addEventListener("click", () => downloadExport("markdown"));
-    $("export-pdf-btn").addEventListener("click", () => window.print());
+    $("export-pdf-btn").addEventListener("click", () => {
+      renderPrintStudySheet();
+      window.print();
+    });
 
     $("study-same-notes-btn").addEventListener("click", () => goToStep("method"));
     $("results-review-scroll-btn").addEventListener("click", () => {

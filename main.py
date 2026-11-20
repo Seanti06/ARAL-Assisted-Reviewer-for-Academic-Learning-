@@ -73,7 +73,7 @@ METHODS_METADATA: list[dict[str, str]] = [
         "id": "fill_in_the_blanks",
         "title": "Fill in the Blanks",
         "subtitle": "Complete missing words in sentences.",
-        "badge": "Cloze",
+        "badge": "Fill Blank",
     },
     {
         "id": "short_answer",

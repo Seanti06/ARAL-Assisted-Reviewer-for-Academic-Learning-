@@ -2662,9 +2662,24 @@ h3 {
   .flashcard { min-height: 390px; }
 }
 
+.print-only {
+  display: none;
+}
+
 /* Print */
 @media print {
   .app-header, .app-footer, .no-print, .toast-region, .modal-backdrop { display: none !important; }
+  .print-only { display: block !important; }
   body { background: #FFFFFF; color: #000000; }
-  .surface-panel, .metric-card, .review-item { box-shadow: none; border-color: #CBD5E1; break-inside: avoid; }
+  .main-shell { padding: 0; }
+  .print-sheet-title { font-size: 1.4rem; margin: 0 0 0.25rem; color: #000000; }
+  .print-sheet-meta { margin: 0 0 1rem; font-size: 0.85rem; color: #334155; }
+  .print-item {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #CBD5E1;
+    break-inside: avoid;
+  }
+  .print-q { margin: 0 0 0.35rem; font-weight: 600; color: #000000; }
+  .print-opts { margin: 0.25rem 0 0.35rem 1.25rem; padding: 0; font-size: 0.9rem; color: #1E293B; }
+  .print-ans { margin: 0; font-size: 0.9rem; color: #0F172A; }
 }
