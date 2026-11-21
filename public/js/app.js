@@ -255,15 +255,6 @@
       else if (name === "results") btn.disabled = !state.analytics;
       else btn.disabled = false;
     });
-
-    const clearBtn = $("clear-session-btn");
-    if (state.sessionToken || state.extracted) clearBtn.classList.remove("hidden");
-    else clearBtn.classList.add("hidden");
-
-    const navStartBtn = $("nav-start-btn");
-    if (navStartBtn) {
-      navStartBtn.classList.toggle("hidden", state.step !== "landing");
-    }
   }
 
   function goToStep(step) {
@@ -309,7 +300,6 @@
     $("nav-methods-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
 
     const startFlow = () => goToStep("method");
-    $("nav-start-btn").addEventListener("click", startFlow);
     $("hero-start-btn").addEventListener("click", startFlow);
     $("landing-methods-cta").addEventListener("click", startFlow);
     $("hero-explore-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
@@ -350,8 +340,8 @@
         const fb = $("hero-preview-feedback");
         if (fb) {
           fb.textContent = ok
-            ? "Correct — there are 7 continents on Earth."
-            : "Not quite — there are 7 continents on Earth.";
+            ? "Correct! There are 7 continents on Earth."
+            : "Incorrect — there are 7 continents on Earth.";
           fb.classList.toggle("is-good", ok);
           fb.classList.toggle("is-bad", !ok);
         }
@@ -629,7 +619,9 @@
     const isFlashcards = state.method === "flashcards";
     $("study-mode-group").querySelector(".segmented-cards").classList.toggle("hidden", isFlashcards);
     $("flashcard-mode-note").classList.toggle("hidden", !isFlashcards);
-    $("create-task-toggle-wrap").classList.toggle("hidden", isFlashcards);
+    const supportsCreateTasks = state.method === "short_answer" || state.method === "mixed";
+    $("create-task-toggle-wrap").classList.toggle("hidden", !supportsCreateTasks);
+    if (!supportsCreateTasks) $("include-create-tasks").checked = false;
 
     const chaptersWrap = $("config-chapters-list");
     const chapters = (state.extracted && state.extracted.chapters) || [];
@@ -842,6 +834,7 @@
     $("quiz-workspace").classList.toggle("hidden", isFlashcards);
 
     if (isFlashcards) {
+      $("finish-study-btn").classList.remove("hidden");
       $("fc-deck-summary").classList.add("hidden");
       $("flashcard-stage").classList.remove("hidden");
       $("fc-nav-bar").classList.remove("hidden");
@@ -965,6 +958,9 @@
       nextBtn.textContent = state.currentIndex === items.length - 1 ? "Evaluate Answers" : "Next Question";
       nextBtn.disabled = false;
     }
+
+    const showTopSubmit = !isPractice || (state.currentIndex === items.length - 1 && Boolean(state.practiceFeedback[item.id]));
+    $("finish-study-btn").classList.toggle("hidden", !showTopSubmit);
   }
 
   function renderCurrentQuestion() {
@@ -1473,17 +1469,29 @@
     const rowsHtml = items
       .map((item, idx) => {
         const num = idx + 1;
+        const normCorrect = (item.correct_answer || "").trim().toLowerCase();
         const optsHtml =
           item.options && item.options.length
             ? `<ol class="print-opts" type="A">${item.options
-                .map((opt) => `<li>${escapeHtml(opt)}</li>`)
+                .map((opt) => {
+                  const isCorrect = opt.trim().toLowerCase() === normCorrect;
+                  return isCorrect
+                    ? `<li><span class="print-opt-correct">${escapeHtml(opt)} &#10003;</span></li>`
+                    : `<li>${escapeHtml(opt)}</li>`;
+                })
                 .join("")}</ol>`
             : "";
         const answerText = item.model_answer || item.correct_answer;
+        const inlineAnswer =
+          item.options && item.options.length
+            ? ""
+            : `<p class="print-ans"><strong>Answer:</strong> <span class="print-opt-correct">${escapeHtml(answerText)}</span></p>`;
+        const explanationText = item.explanation || answerText;
         return `<div class="print-item">
           <p class="print-q">${num}. ${escapeHtml(item.prompt)}</p>
           ${optsHtml}
-          <p class="print-ans"><strong>Correct Answer:</strong> ${escapeHtml(answerText)}</p>
+          ${inlineAnswer}
+          <p class="print-ans"><strong>Explanation:</strong> ${escapeHtml(explanationText)}</p>
         </div>`;
       })
       .join("");
@@ -1629,14 +1637,6 @@
       $("results-review-section").scrollIntoView({ behavior: "smooth", block: "start" });
     });
     $("results-home-btn").addEventListener("click", () => goToStep("landing"));
-    $("clear-session-btn").addEventListener("click", () => {
-      openModal({
-        title: "Clear Study Session?",
-        body: "This removes your current uploaded text, questions, and progress from this browser tab.",
-        okLabel: "Clear Session",
-        onConfirm: clearAllSession,
-      });
-    });
     $("brand-home-btn").addEventListener("click", () => goToStep("landing"));
     $("global-alert-dismiss").addEventListener("click", clearAlert);
 
