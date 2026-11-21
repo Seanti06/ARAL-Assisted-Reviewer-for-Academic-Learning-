@@ -306,7 +306,6 @@
 
     const startFlow = () => goToStep("method");
     $("hero-start-btn").addEventListener("click", startFlow);
-    $("landing-methods-cta").addEventListener("click", startFlow);
 
     document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
       tab.addEventListener("click", () => {
