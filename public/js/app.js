@@ -1606,9 +1606,6 @@
     });
 
     $("study-same-notes-btn").addEventListener("click", () => goToStep("method"));
-    $("results-review-scroll-btn").addEventListener("click", () => {
-      $("results-review-section").scrollIntoView({ behavior: "smooth", block: "start" });
-    });
     $("results-home-btn").addEventListener("click", () => goToStep("landing"));
     $("brand-home-btn").addEventListener("click", () => goToStep("landing"));
     $("global-alert-dismiss").addEventListener("click", clearAlert);
