@@ -205,8 +205,10 @@ button, input, select, textarea {
 }
 
 .brand-text {
-  font-weight: 800;
-  font-size: 1.15rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.18rem;
+  letter-spacing: -0.04em;
   color: var(--ink);
 }
 

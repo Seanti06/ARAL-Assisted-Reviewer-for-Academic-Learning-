@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="aral-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+    <linearGradient id="aral-btn-blue" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#aral-bg)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#93C5FD" stroke-opacity="0.32" stroke-width="1.5"/>
-  <path d="M18.5 46.5L32 16.5L45.5 46.5" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M23 37C28.5 33.8 35.5 33.8 41 37" stroke="#93C5FD" stroke-width="4.6" stroke-linecap="round"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#aral-btn-blue)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#93C5FD" stroke-opacity="0.35" stroke-width="1.5"/>
+  <path d="M18 47L29.2 17H34.8L46 47H39.8L37.4 40.2H26.6L24.2 47H18ZM28.3 35.2H35.7L32 24.4L28.3 35.2Z" fill="#FFFFFF"/>
+  <rect x="26.5" y="35.2" width="11" height="4.8" rx="1.2" fill="#BFDBFE"/>
 </svg>
