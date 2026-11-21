@@ -1227,6 +1227,7 @@ h3 {
   display: flex;
   flex-direction: column;
   height: 100%;
+  margin-top: 0;
 }
 
 .upload-layout > .surface-panel .panel-actions {
@@ -2128,6 +2129,7 @@ h3 {
   display: flex;
   flex-direction: column;
   height: 100%;
+  margin-top: 0;
 }
 
 .question-head {
@@ -2290,6 +2292,7 @@ h3 {
   display: flex;
   flex-direction: column;
   height: 100%;
+  margin-top: 0;
 }
 
 .nav-panel-head {
@@ -2445,9 +2448,9 @@ h3 {
   margin-bottom: 1.15rem;
 }
 
-.analytics-grid + .surface-panel,
-.surface-panel + .analytics-grid,
-.surface-panel + .surface-panel {
+#view-results .analytics-grid + .surface-panel,
+#view-results .surface-panel + .analytics-grid,
+#view-results .surface-panel + .surface-panel {
   margin-top: 1.15rem;
 }
 

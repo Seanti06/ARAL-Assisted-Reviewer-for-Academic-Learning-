@@ -71,10 +71,9 @@ def _extract_pdf(path: Path, display_name: str) -> tuple[str, list[str], int, bo
             raw_text = page.get_text("text") or ""
             alnum = sum(1 for ch in raw_text if ch.isalnum())
             total_alnum += alnum
-            has_images = len(page.get_images(full=True)) > 0
+            has_images = alnum < 25 and len(page.get_images(full=True)) > 0
             if has_images:
                 pages_with_images += 1
-            if has_images and alnum < 25:
                 low_text_image_pages += 1
 
             cleaned = _clean_whitespace(raw_text)

@@ -144,7 +144,7 @@ CRITICAL RULES:
    - Classify each item by the ACTUAL COGNITIVE PROCESS the student must perform to arrive at the answer — NEVER rely superficially on action verbs alone.
    - Assign one cognitive level: Remember, Understand, Apply, Analyze, Evaluate, or Create.
    - Assign one knowledge dimension: Factual, Conceptual, Procedural, or Metacognitive.
-   - Keep `explanation` to 1 crisp, helpful sentence so large question sets generate quickly.
+   - Keep `explanation` to 1 crisp sentence (max 15 words) so large question sets generate quickly.
 4. Authentic Create-Level Tasks:
    - Never force a `Create`-level objective into a multiple-choice question.
    - Every `Create` item MUST use `item_type = "create_task"` and present an authentic practical task, design activity, proposal, architecture/study plan, or scenario synthesis rooted in the material, with 3-4 concrete `rubric_criteria` and a thorough `model_answer`.
@@ -314,15 +314,16 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         if parts:
             dist_line = f"Target Bloom's Cognitive Distribution: {', '.join(parts)}.\n"
 
-    target_count = max(35, req.question_count) if req.auto_count else req.question_count
+    target_count = max(40, req.question_count) if req.auto_count else req.question_count
     count_instruction = (
-        f"CRITICAL QUANTITY REQUIREMENT: You MUST generate at least {target_count} distinct, non-redundant reviewer items "
-        f"(aim for {target_count} to 45+ items covering every section, definition, example, and detail of the material). "
+        f"CRITICAL QUANTITY REQUIREMENT: You MUST generate at least 35 distinct, non-redundant reviewer items "
+        f"(aim for {target_count} items covering every section, definition, example, and detail of the material). "
         f"Do NOT stop at 15 or 20 items; exhaustively cover the full document without repeating or rephrasing the same question."
         if req.auto_count
         else f"Generate exactly {req.question_count} reviewer items."
     )
 
+    material = req.source_text[:36_000]
     return (
         f"{count_instruction}\n"
         f"Primary Reviewing Method: {req.method} — {method_rules[req.method]}\n"
@@ -332,7 +333,7 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         f"{dist_line}"
         f"Allowed Knowledge Dimensions: {', '.join(req.knowledge_dimensions)}.\n"
         f"{focus_line}\n\n"
-        f"<study_material>\n{req.source_text}\n</study_material>"
+        f"<study_material>\n{material}\n</study_material>"
     )
 
 
