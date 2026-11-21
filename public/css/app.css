@@ -2673,14 +2673,13 @@ h3 {
 .toast-region {
   position: fixed;
   top: 4.75rem;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 1.25rem;
   z-index: 120;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem;
-  width: min(92vw, 420px);
+  width: min(92vw, 360px);
   pointer-events: none;
 }
 
@@ -2693,7 +2692,7 @@ h3 {
   box-shadow: var(--shadow-md);
   font-size: 0.88rem;
   font-weight: 500;
-  text-align: center;
+  text-align: left;
   pointer-events: auto;
   animation: fadeSlideUp 180ms var(--transition);
 }
