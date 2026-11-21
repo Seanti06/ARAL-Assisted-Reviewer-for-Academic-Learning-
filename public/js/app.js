@@ -241,6 +241,11 @@
 
     const order = ["method", "upload", "configure", "generate", "study", "results"];
     const activeIdx = order.indexOf(state.step);
+    const topNav = document.querySelector(".top-nav");
+    if (topNav) {
+      topNav.classList.toggle("hidden", state.step !== "landing");
+    }
+
     document.querySelectorAll("#workflow-stepper .step-item").forEach((li) => {
       const name = li.dataset.step;
       const idx = order.indexOf(name);
