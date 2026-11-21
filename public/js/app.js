@@ -262,8 +262,7 @@
 
     const navStartBtn = $("nav-start-btn");
     if (navStartBtn) {
-      const hideStart = state.step === "landing" || state.step === "generate" || state.step === "study";
-      navStartBtn.classList.toggle("hidden", hideStart);
+      navStartBtn.classList.toggle("hidden", state.step !== "landing");
     }
   }
 
@@ -336,8 +335,8 @@
         miniFc.classList.toggle("is-flipped", flipped);
         $("hero-fc-side").textContent = flipped ? "Back · Tap to flip" : "Front · Tap to flip";
         $("hero-fc-text").textContent = flipped
-          ? "Mitochondria — generate most of the cell's ATP."
-          : "What is the powerhouse of the cell?";
+          ? "Jupiter — the fifth planet from the Sun."
+          : "What is the largest planet in our solar system?";
       });
     }
 
@@ -351,8 +350,8 @@
         const fb = $("hero-preview-feedback");
         if (fb) {
           fb.textContent = ok
-            ? "Correct — Mitochondria generate most of the cell's ATP."
-            : "Not quite — Mitochondria produce most of the cell's ATP.";
+            ? "Correct — there are 7 continents on Earth."
+            : "Not quite — there are 7 continents on Earth.";
           fb.classList.toggle("is-good", ok);
           fb.classList.toggle("is-bad", !ok);
         }
