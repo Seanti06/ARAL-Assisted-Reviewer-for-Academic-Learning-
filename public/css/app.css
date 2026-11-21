@@ -2311,9 +2311,9 @@ h3 {
 }
 
 .nav-tile.is-answered {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
+  background: rgba(34, 197, 94, 0.16);
+  border-color: var(--success);
+  color: var(--success);
 }
 
 .nav-tile.is-flagged {
@@ -2345,7 +2345,7 @@ h3 {
 }
 
 .dot-current { background: var(--primary); }
-.dot-answered { background: var(--primary-soft); border: 1px solid var(--primary); }
+.dot-answered { background: rgba(34, 197, 94, 0.25); border: 1px solid var(--success); }
 .dot-flagged { background: var(--warning); }
 
 /* STEP 6: RESULTS */

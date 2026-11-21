@@ -316,9 +316,9 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
 
     target_count = max(35, req.question_count) if req.auto_count else req.question_count
     count_instruction = (
-        f"Generate at least {target_count} comprehensive, high-quality, non-redundant reviewer items "
-        f"(you may exceed {target_count} whenever the study material supports additional distinct concepts; "
-        f"aim for full coverage across every section)."
+        f"CRITICAL QUANTITY REQUIREMENT: You MUST generate at least {target_count} distinct, non-redundant reviewer items "
+        f"(aim for {target_count} to 45+ items covering every section, definition, example, and detail of the material). "
+        f"Do NOT stop at 15 or 20 items; exhaustively cover the full document without repeating or rephrasing the same question."
         if req.auto_count
         else f"Generate exactly {req.question_count} reviewer items."
     )
@@ -476,12 +476,45 @@ def generate_reviewer(
             )
 
     items: list[SecretReviewerItem] = []
-    for raw_item in data.get("items") or []:
-        if not isinstance(raw_item, dict):
-            continue
-        parsed = _normalize_generated_item(raw_item, len(items) + 1, request)
-        if parsed is not None:
-            items.append(parsed)
+    seen_prompts: set[str] = set()
+
+    def _add_unique_items(raw_list: list[Any]) -> None:
+        for raw_item in raw_list:
+            if not isinstance(raw_item, dict):
+                continue
+            parsed = _normalize_generated_item(raw_item, len(items) + 1, request)
+            if parsed is None:
+                continue
+            norm_key = re.sub(r"\W+", " ", parsed.prompt.lower()).strip()
+            if norm_key and norm_key not in seen_prompts:
+                seen_prompts.add(norm_key)
+                items.append(parsed)
+
+    _add_unique_items(data.get("items") or [])
+
+    # If auto_count is enabled and Gemini stopped below 35 items, top up with non-redundant items
+    if request.auto_count and len(items) < 35 and client is None:
+        needed = 35 - len(items)
+        existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:40])
+        followup_prompt = (
+            f"Generate {needed + 5} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"from <study_material> so the total reaches at least 35 items.\n"
+            f"Do NOT repeat or paraphrase any of these already-generated questions:\n"
+            f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
+            f"<study_material>\n{request.source_text}\n</study_material>"
+        )
+        try:
+            extra_interaction = _create_interaction_with_fallback(
+                genai_client,
+                settings.gemini_model,
+                system_instruction=_GENERATION_SYSTEM_PROMPT,
+                input_text=followup_prompt,
+                schema=REVIEWER_SCHEMA,
+            )
+            extra_data = _parse_json_output(extra_interaction)
+            _add_unique_items(extra_data.get("items") or [])
+        except Exception as exc:
+            print(f"[ARAL top-up skipped] err={exc}")
 
     if len(items) < 1:
         raise GeminiServiceError(
@@ -490,7 +523,7 @@ def generate_reviewer(
 
     if request.randomize_order and len(items) > 1:
         random.shuffle(items)
-        items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
+    items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
     title = str(data.get("title") or "").strip() or "ARAL Study Reviewer"
     return title, chapters, items

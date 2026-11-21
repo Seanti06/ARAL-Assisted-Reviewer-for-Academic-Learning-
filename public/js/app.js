@@ -601,14 +601,12 @@
     const diff = diffEl ? diffEl.value : "medium";
     const modeEl = document.querySelector('input[name="study_mode"]:checked');
     const mode = state.method === "flashcards" ? "Flip Cards" : modeEl && modeEl.value === "exam" ? "Exam" : "Practice";
-    const chLabel = state.focusChapters.length ? `${state.focusChapters.length} selected` : "All sections";
 
     $("config-summary-box").innerHTML = `
       <dt>Method</dt><dd>${escapeHtml(METHOD_LABELS[state.method] || state.method)}</dd>
-      <dt>Questions</dt><dd>Auto (full coverage)</dd>
+      <dt>Questions</dt><dd>Full document (35+)</dd>
       <dt>Difficulty</dt><dd>${escapeHtml(DIFFICULTY_LABELS[diff] || diff)}</dd>
       <dt>Study Mode</dt><dd>${escapeHtml(mode)}</dd>
-      <dt>Chapters</dt><dd>${escapeHtml(chLabel)}</dd>
     `;
 
     $("generate-btn").disabled = false;
@@ -622,29 +620,6 @@
     const supportsCreateTasks = state.method === "short_answer" || state.method === "mixed";
     $("create-task-toggle-wrap").classList.toggle("hidden", !supportsCreateTasks);
     if (!supportsCreateTasks) $("include-create-tasks").checked = false;
-
-    const chaptersWrap = $("config-chapters-list");
-    const chapters = (state.extracted && state.extracted.chapters) || [];
-    if (chapters.length === 0) {
-      chaptersWrap.innerHTML = `<span class="field-hint">Chapters will be organized automatically.</span>`;
-    } else {
-      chaptersWrap.innerHTML = chapters
-        .map((ch) => {
-          const active = state.focusChapters.includes(ch);
-          return `<button type="button" class="chip-btn ${active ? "is-active" : ""}" data-chapter="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`;
-        })
-        .join("");
-
-      chaptersWrap.querySelectorAll(".chip-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const ch = btn.dataset.chapter;
-          const idx = state.focusChapters.indexOf(ch);
-          if (idx >= 0) state.focusChapters.splice(idx, 1);
-          else state.focusChapters.push(ch);
-          renderConfigureView();
-        });
-      });
-    }
 
     updateConfigSummary();
   }
@@ -746,7 +721,7 @@
       bloom_levels: [...BLOOM_LEVELS],
       bloom_distribution: { ...DEFAULT_BLOOM_DIST },
       knowledge_dimensions: [...KNOWLEDGE_DIMS],
-      focus_chapters: state.focusChapters,
+      focus_chapters: [],
       include_create_tasks: $("include-create-tasks").checked,
       randomize_order: state.randomizeOrder,
     };
@@ -757,11 +732,6 @@
   function initConfigureStep() {
     document.querySelectorAll('input[name="difficulty"], input[name="study_mode"]').forEach((el) => {
       el.addEventListener("change", updateConfigSummary);
-    });
-
-    $("reset-chapters-btn").addEventListener("click", () => {
-      state.focusChapters = [];
-      renderConfigureView();
     });
 
     $("configure-form").addEventListener("submit", handleGenerate);
