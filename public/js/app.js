@@ -963,7 +963,7 @@
       nextBtn.textContent = "Confirm Answer";
       nextBtn.disabled = !hasAns;
     } else {
-      nextBtn.textContent = state.currentIndex === items.length - 1 ? "Submit & View Results" : "Next";
+      nextBtn.textContent = state.currentIndex === items.length - 1 ? "Evaluate Answers" : "Next Question";
       nextBtn.disabled = false;
     }
   }
@@ -1144,11 +1144,11 @@
       });
       state.practiceFeedback[item.id] = data;
       saveState();
+      setButtonLoading(btn, false);
       renderCurrentQuestion();
     } catch (err) {
-      showAlert(err.message);
-    } finally {
       setButtonLoading(btn, false);
+      showAlert(err.message);
     }
   }
 
