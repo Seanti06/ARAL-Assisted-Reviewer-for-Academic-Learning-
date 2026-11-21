@@ -195,25 +195,13 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
-.brand-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.brand-logo-img {
+  display: block;
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: var(--primary);
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
-}
-
-.brand-logo svg {
-  width: 20px;
-  height: 20px;
-  stroke: #FFFFFF;
-  stroke-width: 2.3;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 .brand-text {

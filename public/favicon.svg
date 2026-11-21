@@ -1,5 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#1D4ED8"/>
-  <path d="M18 46L32 16L46 46" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M23 36H41" stroke="#93C5FD" stroke-width="4.5" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="aral-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#aral-bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#93C5FD" stroke-opacity="0.32" stroke-width="1.5"/>
+  <path d="M18.5 46.5L32 16.5L45.5 46.5" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M23 37C28.5 33.8 35.5 33.8 41 37" stroke="#93C5FD" stroke-width="4.6" stroke-linecap="round"/>
 </svg>
