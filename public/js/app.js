@@ -946,10 +946,25 @@
   }
 
   // Quiz
+  function updateQuizActionButtons(item, items) {
+    const isPractice = state.reviewer.study_mode === "practice";
+    const nextBtn = $("q-next-btn");
+    $("q-prev-btn").disabled = state.currentIndex === 0;
+
+    if (isPractice && !state.practiceFeedback[item.id]) {
+      const ans = state.answers[item.id];
+      const hasAns = ans !== undefined && ans !== null && String(ans).trim() !== "";
+      nextBtn.textContent = "Confirm Answer";
+      nextBtn.disabled = !hasAns;
+    } else {
+      nextBtn.textContent = state.currentIndex === items.length - 1 ? "Submit & View Results" : "Next";
+      nextBtn.disabled = false;
+    }
+  }
+
   function renderCurrentQuestion() {
     const items = state.reviewer.items;
     const item = items[state.currentIndex];
-    const isPractice = state.reviewer.study_mode === "practice";
     const savedAnswer = state.answers[item.id];
     const feedback = state.practiceFeedback[item.id];
 
@@ -1013,10 +1028,13 @@
       input.value = savedAnswer ? String(savedAnswer) : "";
       input.addEventListener("input", () => {
         state.answers[item.id] = input.value;
+        delete state.practiceFeedback[item.id];
+        renderPracticeFeedbackBox(null);
         const done = countAnswered();
         $("study-progress-badge").textContent = `${done} / ${items.length} Answered`;
         $("study-progress-bar").style.width = `${Math.round((done / items.length) * 100)}%`;
         renderNavigator();
+        updateQuizActionButtons(item, items);
         saveState();
       });
       answerArea.appendChild(input);
@@ -1032,11 +1050,14 @@
       charCounter.textContent = `${textarea.value.length} characters`;
       textarea.addEventListener("input", () => {
         state.answers[item.id] = textarea.value;
+        delete state.practiceFeedback[item.id];
+        renderPracticeFeedbackBox(null);
         charCounter.textContent = `${textarea.value.length} characters`;
         const done = countAnswered();
         $("study-progress-badge").textContent = `${done} / ${items.length} Answered`;
         $("study-progress-bar").style.width = `${Math.round((done / items.length) * 100)}%`;
         renderNavigator();
+        updateQuizActionButtons(item, items);
         saveState();
       });
       answerArea.appendChild(textarea);
@@ -1050,22 +1071,8 @@
       rubricBox.classList.add("hidden");
     }
 
-    const practiceWrap = $("q-practice-actions");
-    const checkBtn = $("q-check-btn");
-    if (isPractice) {
-      practiceWrap.classList.remove("hidden");
-      checkBtn.textContent =
-        item.item_type === "short_answer" || item.item_type === "create_task"
-          ? "Evaluate with AI"
-          : "Check Answer";
-    } else {
-      practiceWrap.classList.add("hidden");
-    }
-
     renderPracticeFeedbackBox(feedback);
-
-    $("q-prev-btn").disabled = state.currentIndex === 0;
-    $("q-next-btn").textContent = state.currentIndex === items.length - 1 ? "Submit & View Results" : "Next";
+    updateQuizActionButtons(item, items);
   }
 
   function renderPracticeFeedbackBox(fb) {
@@ -1114,7 +1121,7 @@
       return;
     }
 
-    const btn = $("q-check-btn");
+    const btn = $("q-next-btn");
     const isSubjective = item.item_type === "short_answer" || item.item_type === "create_task";
     setButtonLoading(btn, true, isSubjective ? "Evaluating..." : "Checking...");
 
@@ -1278,7 +1285,6 @@
     });
     $("fc-finish-summary-btn").addEventListener("click", () => submitSession(true));
 
-    $("q-check-btn").addEventListener("click", handlePracticeCheck);
     $("q-prev-btn").addEventListener("click", () => {
       if (state.currentIndex > 0) {
         state.currentIndex -= 1;
@@ -1286,7 +1292,13 @@
       }
     });
     $("q-next-btn").addEventListener("click", () => {
-      if (state.currentIndex < state.reviewer.items.length - 1) {
+      const items = state.reviewer.items;
+      const item = items[state.currentIndex];
+      if (state.reviewer.study_mode === "practice" && !state.practiceFeedback[item.id]) {
+        handlePracticeCheck();
+        return;
+      }
+      if (state.currentIndex < items.length - 1) {
         state.currentIndex += 1;
         renderStudyView();
       } else {
