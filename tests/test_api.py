@@ -37,7 +37,7 @@ class _FakeInteractions:
         assert kwargs["generation_config"]["max_output_tokens"] == 32768
 
         prompt = str(kwargs.get("input", ""))
-        if "SUBMISSIONS:" in prompt:
+        if "<student_submissions>" in prompt or "SUBMISSIONS:" in prompt:
             return SimpleNamespace(
                 output_text=json.dumps(
                     {

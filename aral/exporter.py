@@ -51,16 +51,9 @@ def build_docx(
 
     doc.add_heading("Reviewer Prompts", level=1)
     for idx, item in enumerate(session.items, start=1):
-        tag_line = (
-            f"[{item.bloom_level} · {item.knowledge_dimension} · "
-            f"{item.chapter} / {item.topic} · {item.points} pt{'s' if item.points != 1 else ''}]"
-        )
         p_head = doc.add_paragraph()
         p_head.add_run(f"{idx}. ").bold = True
         p_head.add_run(item.prompt)
-        tag_p = doc.add_paragraph()
-        tag_run = tag_p.add_run(tag_line)
-        tag_run.italic = True
 
         if item.item_type == "multiple_choice":
             for opt_idx, opt in enumerate(item.options):
@@ -92,10 +85,6 @@ def build_docx(
             exp_p = doc.add_paragraph()
             exp_p.add_run("Explanation: ").bold = True
             exp_p.add_run(item.explanation)
-            if item.bloom_rationale:
-                br_p = doc.add_paragraph()
-                br_p.add_run("Bloom Rationale: ").bold = True
-                br_p.add_run(item.bloom_rationale)
 
     buffer = io.BytesIO()
     doc.save(buffer)
@@ -141,7 +130,6 @@ def build_markdown(
             [
                 "",
                 f"### {idx}. {item.prompt}",
-                f"*{item.bloom_level} · {item.knowledge_dimension} · {item.chapter} / {item.topic} · {item.points} pt(s)*",
             ]
         )
         if item.item_type == "multiple_choice":
@@ -168,7 +156,5 @@ def build_markdown(
                     f"- **Your Response:** {res.user_answer_display} ({res.verdict}, {res.score_percent:.0f}%)"
                 )
             lines.append(f"- **Explanation:** {item.explanation}")
-            if item.bloom_rationale:
-                lines.append(f"- **Bloom Rationale:** {item.bloom_rationale}")
 
     return "\n".join(lines).strip() + "\n"

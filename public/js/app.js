@@ -6,7 +6,7 @@
   const MAX_FILES = Number(document.body.dataset.maxFiles || 10);
 
   const METHOD_LABELS = {
-    multiple_choice: "Multiple-Choice Quiz",
+    multiple_choice: "Multiple Choice",
     flashcards: "Flashcards",
     true_false: "True or False",
     identification: "Identification",
@@ -330,7 +330,7 @@
         miniFc.classList.toggle("is-flipped", flipped);
         $("hero-fc-side").textContent = flipped ? "Back · Tap to flip" : "Front · Tap to flip";
         $("hero-fc-text").textContent = flipped
-          ? "Mitochondria — generates most of the cell's ATP."
+          ? "Mitochondria — generate most of the cell's ATP."
           : "What is the powerhouse of the cell?";
       });
     }

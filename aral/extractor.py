@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tempfile
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Iterable
 
@@ -18,6 +19,10 @@ from aral.schemas import ExtractedDocInfo, ExtractResponse
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"}
 _CHUNK_SIZE = 64 * 1024
+_MAX_PDF_PAGES = 200
+_MAX_ZIP_ENTRIES = 2000
+_MAX_UNCOMPRESSED_ZIP_BYTES = 25 * 1024 * 1024
+_ZIP_MAGICS = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 _HEADING_PATTERN = re.compile(
     r"^(?:#{1,3}\s+.+|(?:chapter|unit|module|lesson|section|part)\s+[0-9ivxlcdm]+(?:[:.\-\s]+.+)?)$",
     re.IGNORECASE,
@@ -57,6 +62,11 @@ def _extract_pdf(path: Path, display_name: str) -> tuple[str, list[str], int, bo
 
     with pymupdf.open(path) as doc:
         page_count = len(doc)
+        if page_count > _MAX_PDF_PAGES:
+            raise ExtractionError(
+                f"'{display_name}' has {page_count} pages (maximum {_MAX_PDF_PAGES} pages supported). "
+                "Please split the PDF before uploading."
+            )
         for idx, page in enumerate(doc, start=1):
             raw_text = page.get_text("text") or ""
             alnum = sum(1 for ch in raw_text if ch.isalnum())
@@ -158,6 +168,36 @@ def _extract_pptx(path: Path, display_name: str) -> tuple[str, list[str], int, s
     return combined, _dedupe_chapters(chapters), slide_count, warning
 
 
+def _validate_upload_safety(path: Path, ext: str, display_name: str) -> None:
+    """Verify file magic bytes and guard against DOCX/PPTX zip-bomb decompression."""
+    with path.open("rb") as f:
+        head = f.read(8192)
+
+    if ext == ".pdf":
+        if not head.lstrip().startswith(b"%PDF-"):
+            raise ExtractionError(f"'{display_name}' is not a valid PDF file.")
+    elif ext in (".docx", ".pptx"):
+        if not head.startswith(_ZIP_MAGICS):
+            raise ExtractionError(f"'{display_name}' is not a valid {ext.upper().lstrip('.')} archive.")
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                infos = zf.infolist()
+                if len(infos) > _MAX_ZIP_ENTRIES:
+                    raise ExtractionError(f"'{display_name}' contains too many archive entries.")
+                total_uncompressed = sum(max(0, info.file_size) for info in infos)
+                if total_uncompressed > _MAX_UNCOMPRESSED_ZIP_BYTES:
+                    raise UploadLimitError(
+                        f"'{display_name}' expands beyond the 25 MB safety limit."
+                    )
+        except (ExtractionError, UploadLimitError):
+            raise
+        except Exception as exc:
+            raise ExtractionError(f"'{display_name}' is corrupted or not a valid archive.") from exc
+    elif ext in (".txt", ".md"):
+        if b"\x00" in head:
+            raise ExtractionError(f"'{display_name}' appears to be a binary file, not plain text.")
+
+
 def _extract_plain(path: Path, display_name: str) -> tuple[str, list[str], str | None]:
     raw = path.read_bytes().decode("utf-8", errors="replace")
     cleaned = _clean_whitespace(raw)
@@ -240,6 +280,7 @@ async def extract_uploaded_files(
             extracted = ""
 
             try:
+                _validate_upload_safety(temp_file, ext, display_name)
                 if ext == ".pdf":
                     extracted, chapters, page_or_slide, ocr_required, warning = _extract_pdf(
                         temp_file, display_name
@@ -252,6 +293,8 @@ async def extract_uploaded_files(
                     )
                 else:
                     extracted, chapters, warning = _extract_plain(temp_file, display_name)
+            except (ExtractionError, UploadLimitError):
+                raise
             except Exception as exc:
                 raise ExtractionError(
                     f"Could not read '{display_name}'. The file may be corrupted or password-protected."

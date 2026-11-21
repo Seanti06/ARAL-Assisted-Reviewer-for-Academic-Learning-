@@ -342,6 +342,12 @@ button, input, select, textarea {
   background: var(--surface-alt);
   border-top: 1px solid var(--border);
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.stepper-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .stepper-list {
@@ -1020,6 +1026,13 @@ h3 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 0.9rem;
+  align-items: stretch;
+}
+
+.mini-method-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .mini-method-card p {
@@ -1089,6 +1102,12 @@ h3 {
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: border-color var(--transition), background var(--transition), box-shadow var(--transition), transform var(--transition);
+}
+
+.method-card:focus:not(:focus-visible) {
+  outline: none;
+  border-color: var(--border);
+  box-shadow: none;
 }
 
 .method-card:hover {
@@ -2708,7 +2727,18 @@ h3 {
 
 /* Tablet & Mobile */
 @media (max-width: 960px) {
-  .top-nav { display: none; }
+  .header-inner {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .top-nav {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 1rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+  }
   .hero-grid,
   .feature-split,
   .upload-layout,

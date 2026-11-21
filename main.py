@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +100,79 @@ app = FastAPI(
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
+_CSP_HEADER = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: Any) -> Response:
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Content-Security-Policy", _CSP_HEADER)
+    return response
+
+
+class _SlidingWindowRateLimiter:
+    """Thread-safe per-IP sliding-window rate limiter with bounded bucket count."""
+
+    def __init__(self, max_buckets: int = 2048) -> None:
+        self._lock = threading.Lock()
+        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._max_buckets = max_buckets
+
+    def check(self, key: str, *, limit: int, window_seconds: int) -> None:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with self._lock:
+            if key not in self._buckets and len(self._buckets) >= self._max_buckets:
+                stale_keys = [k for k, q in self._buckets.items() if not q or q[-1] < cutoff]
+                for k in stale_keys:
+                    del self._buckets[k]
+                if len(self._buckets) >= self._max_buckets:
+                    oldest = next(iter(self._buckets))
+                    del self._buckets[oldest]
+
+            dq = self._buckets[key]
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                raise AralError(
+                    "Too many requests in a short period. Please wait a minute and try again.",
+                    status_code=429,
+                    code="rate_limited",
+                )
+            dq.append(now)
+
+
+_rate_limiter = _SlidingWindowRateLimiter()
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    if real_ip:
+        return real_ip
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce_rate_limit(request: Request, scope: str, *, limit: int, window_seconds: int = 60) -> None:
+    ip = _client_ip(request)
+    _rate_limiter.check(f"{scope}:{ip}", limit=limit, window_seconds=window_seconds)
+
 
 @app.exception_handler(AralError)
 async def handle_aral_error(_request: Request, exc: AralError) -> JSONResponse:
@@ -148,7 +224,8 @@ async def health() -> dict[str, Any]:
 
 
 @app.post("/api/extract", response_model=ExtractResponse)
-async def extract_documents(files: list[UploadFile] = File(...)) -> ExtractResponse:
+async def extract_documents(request: Request, files: list[UploadFile] = File(...)) -> ExtractResponse:
+    _enforce_rate_limit(request, "extract", limit=20)
     settings = get_settings()
     return await extract_uploaded_files(
         files,
@@ -159,7 +236,8 @@ async def extract_documents(files: list[UploadFile] = File(...)) -> ExtractRespo
 
 
 @app.post("/api/generate", response_model=GenerateResponse)
-def generate_study_reviewer(payload: GenerateRequest) -> GenerateResponse:
+def generate_study_reviewer(request: Request, payload: GenerateRequest) -> GenerateResponse:
+    _enforce_rate_limit(request, "generate", limit=8)
     settings = get_settings()
     title, chapters, items = gemini_service.generate_reviewer(payload, settings)
 
@@ -248,7 +326,8 @@ def check_practice_answer(req: CheckAnswerRequest) -> CheckAnswerResponse:
 
 
 @app.post("/api/short-answer/evaluate", response_model=ShortAnswerEvaluateResponse)
-def evaluate_short_answer(req: ShortAnswerEvaluateRequest) -> ShortAnswerEvaluateResponse:
+def evaluate_short_answer(request: Request, req: ShortAnswerEvaluateRequest) -> ShortAnswerEvaluateResponse:
+    _enforce_rate_limit(request, "evaluate", limit=25)
     settings = get_settings()
     session = open_session(req.session_token, settings.session_encryption_key)
     if session.study_mode == "exam" and not session.completed:
@@ -289,7 +368,8 @@ def evaluate_short_answer(req: ShortAnswerEvaluateRequest) -> ShortAnswerEvaluat
 
 
 @app.post("/api/quiz/submit", response_model=QuizSubmitResponse)
-def submit_quiz(req: QuizSubmitRequest) -> QuizSubmitResponse:
+def submit_quiz(request: Request, req: QuizSubmitRequest) -> QuizSubmitResponse:
+    _enforce_rate_limit(request, "submit", limit=15)
     settings = get_settings()
     session = open_session(req.session_token, settings.session_encryption_key)
 
@@ -359,7 +439,11 @@ def submit_quiz(req: QuizSubmitRequest) -> QuizSubmitResponse:
         preliminary.update(ai_results)
 
     ordered_results = [preliminary[item.id] for item in session.items]
-    analytics = evaluator.compute_analytics(ordered_results, elapsed_seconds=req.elapsed_seconds)
+    clamped_elapsed = req.elapsed_seconds
+    if session.iat > 0:
+        max_elapsed = max(1, int(time.time()) - session.iat + 5)
+        clamped_elapsed = min(req.elapsed_seconds, max_elapsed)
+    analytics = evaluator.compute_analytics(ordered_results, elapsed_seconds=clamped_elapsed)
 
     completed_session = session.model_copy(update={"completed": True})
     completed_token, expires_at = seal_session(
