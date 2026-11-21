@@ -2672,23 +2672,29 @@ h3 {
 
 .toast-region {
   position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 100;
+  top: 4.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0.5rem;
-  max-width: 340px;
+  width: min(92vw, 420px);
+  pointer-events: none;
 }
 
 .toast-item {
-  padding: 0.75rem 1rem;
+  width: 100%;
+  padding: 0.78rem 1.05rem;
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
   font-size: 0.88rem;
   font-weight: 500;
+  text-align: center;
+  pointer-events: auto;
   animation: fadeSlideUp 180ms var(--transition);
 }
 
