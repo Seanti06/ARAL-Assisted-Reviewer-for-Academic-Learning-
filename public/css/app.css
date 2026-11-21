@@ -2515,6 +2515,37 @@ h3 {
   margin-bottom: 0.9rem;
 }
 
+.results-tabs-bar {
+  display: inline-flex;
+  gap: 0.4rem;
+  padding: 0.35rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.results-tab {
+  padding: 0.48rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.results-tab:hover {
+  color: var(--text);
+}
+
+.results-tab.active {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
 .filter-tabs {
   display: flex;
   flex-wrap: wrap;

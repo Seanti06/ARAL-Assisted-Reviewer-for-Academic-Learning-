@@ -1,25 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <title>ARAL — Assisted Reviewer for Academic Learning</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app.css">
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("aral_theme");
-        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        var theme = saved || (prefersDark ? "dark" : "light");
-        document.documentElement.setAttribute("data-theme", theme);
-      } catch (e) {}
-    })();
-  </script>
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -42,27 +32,6 @@
       </nav>
 
       <div class="header-actions">
-        <div id="session-pill" class="session-pill hidden" aria-live="polite">
-          <span class="pill-dot" aria-hidden="true"></span>
-          <span id="session-pill-label">Active session</span>
-        </div>
-
-        <button type="button" id="theme-toggle-btn" class="theme-switch" aria-label="Toggle light and dark theme" title="Toggle Light / Dark theme">
-          <span class="theme-switch-track">
-            <span class="theme-switch-item is-light" aria-hidden="true">
-              <svg class="icon-sm" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            </span>
-            <span class="theme-switch-item is-dark" aria-hidden="true">
-              <svg class="icon-sm" viewBox="0 0 24 24">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-            </span>
-          </span>
-        </button>
-
         <button type="button" id="clear-session-btn" class="btn btn-outline btn-sm hidden" title="Clear active session">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
@@ -70,7 +39,7 @@
           <span>Clear</span>
         </button>
 
-        <button type="button" id="nav-start-btn" class="btn btn-primary btn-sm">
+        <button type="button" id="nav-start-btn" class="btn btn-primary btn-sm hidden">
           Start Reviewing
         </button>
       </div>
@@ -538,7 +507,7 @@
               <h2>Preferences</h2>
               <div class="toggles-stack">
                 <label class="switch-row">
-                  <input type="checkbox" id="randomize-order" name="randomize_order">
+                  <input type="checkbox" id="randomize-order" name="randomize_order" checked>
                   <span>
                     <strong>Randomize question order</strong>
                     <small>Shuffle items before starting.</small>
@@ -591,10 +560,9 @@
     <section id="view-generate" class="view-section hidden" aria-labelledby="heading-generate" aria-live="polite">
       <div class="container">
         <div class="surface-panel generating-panel">
-          <div class="gen-badge">Building Reviewer</div>
           <h1 id="heading-generate">Preparing Your Reviewer</h1>
           <p id="generating-status" class="section-lead">
-            Analyzing your extracted study material and building Revised Bloom's Taxonomy items...
+            Analyzing your study material and preparing your questions...
           </p>
 
           <div class="gen-progress-wrap">
@@ -607,11 +575,10 @@
           <ol class="gen-stages" id="gen-stages-list">
             <li class="gen-stage is-done" data-stage="1"><span class="stage-dot"></span><span>Reading uploaded documents</span></li>
             <li class="gen-stage is-done" data-stage="2"><span class="stage-dot"></span><span>Extracting important concepts</span></li>
-            <li class="gen-stage is-done" data-stage="3"><span class="stage-dot"></span><span>Organizing topics and chapters</span></li>
-            <li class="gen-stage is-active" data-stage="4"><span class="stage-dot"></span><span>Applying Revised Bloom's Taxonomy</span></li>
-            <li class="gen-stage" data-stage="5"><span class="stage-dot"></span><span>Generating learning activities</span></li>
-            <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Validating questions and answers</span></li>
-            <li class="gen-stage" data-stage="7"><span class="stage-dot"></span><span>Preparing your reviewer</span></li>
+            <li class="gen-stage is-active" data-stage="3"><span class="stage-dot"></span><span>Organizing topics and chapters</span></li>
+            <li class="gen-stage" data-stage="4"><span class="stage-dot"></span><span>Generating learning activities</span></li>
+            <li class="gen-stage" data-stage="5"><span class="stage-dot"></span><span>Validating questions and answers</span></li>
+            <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Preparing your reviewer</span></li>
           </ol>
 
           <div id="gen-skeleton" class="skeleton-stack" aria-hidden="true">
@@ -677,9 +644,6 @@
               <div class="flashcard-face flashcard-front">
                 <div class="card-meta-row">
                   <span class="badge tabular-nums" id="fc-card-num">Card #1</span>
-                  <span class="bloom-badge" id="fc-bloom-front">Understand</span>
-                  <span class="badge" id="fc-knowledge-front">Conceptual</span>
-                  <span class="chapter-crumb" id="fc-chapter-front">Chapter</span>
                 </div>
                 <div class="flashcard-content">
                   <p class="flashcard-prompt" id="fc-prompt-text"></p>
@@ -688,16 +652,10 @@
               </div>
 
               <div class="flashcard-face flashcard-back">
-                <div class="card-meta-row">
-                  <span class="bloom-badge" id="fc-bloom-back">Understand</span>
-                  <span class="badge" id="fc-knowledge-back">Conceptual</span>
-                  <span class="chapter-crumb" id="fc-chapter-back">Chapter</span>
-                </div>
                 <div class="flashcard-answer-block">
                   <p class="fc-answer" id="fc-answer-text"></p>
                   <p class="fc-takeaway hidden" id="fc-takeaway-text"></p>
                   <p class="fc-explanation" id="fc-explanation-text"></p>
-                  <p class="fc-rationale" id="fc-rationale-text"></p>
                 </div>
                 <div class="flashcard-rate-row">
                   <button type="button" id="fc-rate-review" class="btn btn-warning-outline btn-sm">Need More Review (1)</button>
@@ -745,16 +703,8 @@
                 <span class="q-number tabular-nums" id="q-number-label">Question 1 of 10</span>
                 <span class="badge" id="q-type-badge">Multiple Choice</span>
               </div>
-              <button type="button" id="q-flag-btn" class="btn btn-ghost btn-sm" aria-pressed="false">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                  <line x1="4" y1="22" x2="4" y2="15" />
-                </svg>
-                <span>Flag</span>
-              </button>
             </div>
 
-            <p class="question-chapter" id="q-chapter-topic"></p>
             <h2 class="question-prompt" id="q-prompt"></h2>
 
             <div id="q-answer-area" class="answer-area"></div>
@@ -786,7 +736,6 @@
             <div class="nav-legend">
               <span><i class="dot dot-current"></i> Current</span>
               <span><i class="dot dot-answered"></i> Answered</span>
-              <span><i class="dot dot-flagged"></i> Flagged</span>
             </div>
           </aside>
         </div>
@@ -821,42 +770,13 @@
           </div>
         </div>
 
-        <div class="analytics-grid no-print">
-          <div class="surface-panel">
-            <h2>Bloom's Taxonomy Performance</h2>
-            <p class="field-hint">Accuracy across every cognitive process level.</p>
-            <div id="chart-bloom" class="bar-list"></div>
-          </div>
-
-          <div class="surface-panel">
-            <h2>Knowledge Dimensions</h2>
-            <p class="field-hint">Factual, conceptual, procedural, and metacognitive mastery.</p>
-            <div id="chart-knowledge" class="bar-list"></div>
-          </div>
+        <div class="results-tabs-bar no-print" role="tablist" aria-label="Results view">
+          <button type="button" class="results-tab active" data-results-tab="review" role="tab" aria-selected="true">Review Answers</button>
+          <button type="button" class="results-tab" data-results-tab="insights" role="tab" aria-selected="false">Topic Insights</button>
         </div>
 
-        <div class="surface-panel no-print">
-          <h2>Bloom Cognitive &times; Knowledge Matrix</h2>
-          <p class="field-hint">Performance mapped across cognitive processes and knowledge dimensions.</p>
-          <div class="matrix-scroll">
-            <table class="bloom-matrix" id="bloom-matrix-table"></table>
-          </div>
-        </div>
-
-        <div class="analytics-grid no-print">
-          <div class="surface-panel">
-            <h2>Topic Performance</h2>
-            <div id="chart-topics" class="bar-list"></div>
-          </div>
-
-          <div class="surface-panel">
-            <h2>Personalized Recommendations</h2>
-            <div id="recommendations-panel" class="rec-columns"></div>
-          </div>
-        </div>
-
-        <div class="surface-panel no-print" id="results-review-section">
-          <div class="review-list-head">
+        <div id="results-tab-review" class="surface-panel no-print">
+          <div class="review-list-head" id="results-review-section">
             <h2>Item-by-Item Review</h2>
             <div class="filter-tabs" id="review-filter-tabs" role="tablist">
               <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
@@ -866,6 +786,18 @@
             </div>
           </div>
           <div id="results-items-list" class="review-items"></div>
+        </div>
+
+        <div id="results-tab-insights" class="analytics-grid no-print hidden">
+          <div class="surface-panel">
+            <h2>Topic Performance</h2>
+            <div id="chart-topics" class="bar-list"></div>
+          </div>
+
+          <div class="surface-panel">
+            <h2>Study Recommendations</h2>
+            <div id="recommendations-panel" class="rec-columns"></div>
+          </div>
         </div>
 
         <div id="print-study-sheet" class="print-only" aria-hidden="true"></div>

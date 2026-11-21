@@ -2,7 +2,6 @@
   "use strict";
 
   const STORAGE_KEY = "aral_session_state_v2";
-  const THEME_KEY = "aral_theme";
   const MAX_BYTES = Number(document.body.dataset.maxUploadBytes || 4194304);
   const MAX_FILES = Number(document.body.dataset.maxFiles || 10);
 
@@ -62,7 +61,7 @@
     focusChapters: [],
     bloomDistribution: { ...DEFAULT_BLOOM_DIST },
     showExplanations: true,
-    randomizeOrder: false,
+    randomizeOrder: true,
     sessionToken: null,
     expiresAt: null,
     reviewer: null,
@@ -251,22 +250,14 @@
       else btn.disabled = false;
     });
 
-    const pill = $("session-pill");
     const clearBtn = $("clear-session-btn");
     if (state.sessionToken || state.extracted) clearBtn.classList.remove("hidden");
     else clearBtn.classList.add("hidden");
 
-    if (state.sessionToken && state.reviewer) {
-      pill.classList.remove("hidden");
-      const modeText =
-        state.reviewer.method === "flashcards"
-          ? "Flashcards"
-          : state.reviewer.study_mode === "exam"
-          ? "Exam"
-          : "Practice";
-      $("session-pill-label").textContent = `${METHOD_LABELS[state.reviewer.method]} · ${modeText}`;
-    } else {
-      pill.classList.add("hidden");
+    const navStartBtn = $("nav-start-btn");
+    if (navStartBtn) {
+      const hideStart = state.step === "landing" || state.step === "generate" || state.step === "study";
+      navStartBtn.classList.toggle("hidden", hideStart);
     }
   }
 
@@ -607,7 +598,7 @@
   // --- Step 3: Configure Reviewer ---
   function computeAutoQuestionCount() {
     const words = Number((state.extracted && state.extracted.total_words) || 500);
-    return Math.min(30, Math.max(8, Math.round(words / 80)));
+    return Math.min(60, Math.max(35, Math.round(words / 55)));
   }
 
   function updateConfigSummary() {
@@ -678,15 +669,15 @@
     $("gen-skeleton").classList.remove("hidden");
     $("gen-progress-bar").style.width = "42%";
     $("gen-progress-pct").textContent = "In Progress";
-    setGenerationStageState(4, false);
+    setGenerationStageState(3, false);
 
     if (genStageTimer) clearInterval(genStageTimer);
-    let visualStage = 4;
+    let visualStage = 3;
     genStageTimer = setInterval(() => {
-      if (visualStage < 6) {
+      if (visualStage < 5) {
         visualStage += 1;
         setGenerationStageState(visualStage, false);
-        $("gen-progress-bar").style.width = `${35 + visualStage * 8}%`;
+        $("gen-progress-bar").style.width = `${35 + visualStage * 10}%`;
       }
     }, 2800);
 
@@ -866,7 +857,6 @@
     if (state.flashcardFlipped && !state.flashcardReveals[item.id]) {
       $("fc-answer-text").textContent = "Revealing answer...";
       $("fc-explanation-text").textContent = "";
-      $("fc-rationale-text").textContent = "";
       $("fc-takeaway-text").classList.add("hidden");
       try {
         const revealed = await apiJson("/api/flashcards/reveal", {
@@ -896,19 +886,11 @@
     diffBtn.textContent = state.fcDifficultOnly ? "All Cards" : `Difficult Only (${reviewCount})`;
 
     $("fc-card-num").textContent = `Card #${state.currentIndex + 1}`;
-    $("fc-bloom-front").textContent = item.bloom_level;
-    $("fc-knowledge-front").textContent = item.knowledge_dimension;
-    $("fc-chapter-front").textContent = `${item.chapter} · ${item.topic}`;
     $("fc-prompt-text").textContent = item.prompt;
-
-    $("fc-bloom-back").textContent = item.bloom_level;
-    $("fc-knowledge-back").textContent = item.knowledge_dimension;
-    $("fc-chapter-back").textContent = `${item.chapter} · ${item.topic}`;
 
     if (reveal) {
       $("fc-answer-text").textContent = reveal.answer;
       $("fc-explanation-text").textContent = state.showExplanations ? reveal.explanation : "";
-      $("fc-rationale-text").textContent = reveal.bloom_rationale ? `Bloom rationale: ${reveal.bloom_rationale}` : "";
       if (reveal.key_takeaway) {
         $("fc-takeaway-text").textContent = `Key takeaway: ${reveal.key_takeaway}`;
         $("fc-takeaway-text").classList.remove("hidden");
@@ -973,12 +955,7 @@
 
     $("q-number-label").textContent = `Question ${state.currentIndex + 1} of ${items.length}`;
     $("q-type-badge").textContent = TYPE_LABELS[item.item_type] || item.item_type;
-    $("q-chapter-topic").textContent = `${item.chapter} · ${item.topic}`;
     $("q-prompt").textContent = item.prompt;
-
-    const isFlagged = Boolean(state.flagged[item.id]);
-    $("q-flag-btn").setAttribute("aria-pressed", String(isFlagged));
-    $("q-flag-btn").querySelector("span").textContent = isFlagged ? "Flagged" : "Flag";
 
     const answerArea = $("q-answer-area");
     const charCounter = $("q-char-counter");
@@ -1124,13 +1101,6 @@
       box.innerHTML = `
         <p><strong>${escapeHtml(headline)}</strong></p>
         ${state.showExplanations ? `<p>${escapeHtml(fb.explanation)}</p>` : ""}
-        ${
-          fb.bloom_rationale
-            ? `<p class="field-hint">Bloom (${escapeHtml(fb.bloom_level)} · ${escapeHtml(
-                fb.knowledge_dimension
-              )}): ${escapeHtml(fb.bloom_rationale)}</p>`
-            : ""
-        }
       `;
     }
   }
@@ -1181,7 +1151,6 @@
           "nav-tile",
           idx === state.currentIndex ? "is-current" : "",
           hasAns ? "is-answered" : "",
-          state.flagged[item.id] ? "is-flagged" : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -1309,12 +1278,6 @@
     });
     $("fc-finish-summary-btn").addEventListener("click", () => submitSession(true));
 
-    $("q-flag-btn").addEventListener("click", () => {
-      const item = state.reviewer.items[state.currentIndex];
-      state.flagged[item.id] = !state.flagged[item.id];
-      saveState();
-      renderStudyView();
-    });
     $("q-check-btn").addEventListener("click", handlePracticeCheck);
     $("q-prev-btn").addEventListener("click", () => {
       if (state.currentIndex > 0) {
@@ -1421,23 +1384,6 @@
       .join("");
   }
 
-  function renderMatrix(cells) {
-    const map = {};
-    (cells || []).forEach((c) => {
-      map[`${c.bloom_level}::${c.knowledge_dimension}`] = c;
-    });
-    const headRow = `<tr><th>Cognitive \\ Knowledge</th>${KNOWLEDGE_DIMS.map((k) => `<th>${escapeHtml(k)}</th>`).join("")}</tr>`;
-    const bodyRows = BLOOM_LEVELS.map((b) => {
-      const tds = KNOWLEDGE_DIMS.map((k) => {
-        const cell = map[`${b}::${k}`];
-        if (!cell) return `<td class="matrix-cell is-empty">—</td>`;
-        return `<td class="matrix-cell ${barClass(cell.accuracy_percent)} tabular-nums">${cell.accuracy_percent.toFixed(0)}% (${cell.count})</td>`;
-      }).join("");
-      return `<tr><td class="row-label">${escapeHtml(b)}</td>${tds}</tr>`;
-    }).join("");
-    $("bloom-matrix-table").innerHTML = `<thead>${headRow}</thead><tbody>${bodyRows}</tbody>`;
-  }
-
   function renderResultsView() {
     const a = state.analytics;
     const r = state.results;
@@ -1480,9 +1426,6 @@
     animateCount($("res-ok-num"), a.correct_count, "", 0);
     animateCount($("res-miss-num"), a.partial_count + a.incorrect_count, "", 0);
 
-    renderBars("chart-bloom", a.by_bloom);
-    renderBars("chart-knowledge", a.by_knowledge);
-    renderMatrix(a.bloom_knowledge_matrix);
     renderBars("chart-topics", [...(a.by_chapter || []), ...(a.by_topic || [])].slice(0, 12));
 
     const strengthsHtml =
@@ -1559,8 +1502,6 @@
           <div class="question-tags">
             <strong>#${num}</strong>
             <span class="badge">${escapeHtml(TYPE_LABELS[item.item_type] || item.item_type)}</span>
-            <span class="bloom-badge">${escapeHtml(item.bloom_level)}</span>
-            <span class="badge">${escapeHtml(item.knowledge_dimension)}</span>
             <span class="badge">${escapeHtml(item.chapter)} · ${escapeHtml(item.topic)}</span>
           </div>
           <span class="verdict-pill is-${escapeHtml(item.verdict)} tabular-nums">
@@ -1572,11 +1513,6 @@
         <p class="review-detail"><strong>Expected / Model Answer:</strong> ${escapeHtml(item.model_answer || item.correct_answer)}</p>
         ${item.feedback ? `<p class="review-detail"><strong>AI Feedback:</strong> ${escapeHtml(item.feedback)}</p>` : ""}
         <p class="review-detail"><strong>Explanation:</strong> ${escapeHtml(item.explanation)}</p>
-        ${
-          item.bloom_rationale
-            ? `<p class="field-hint">Bloom rationale: ${escapeHtml(item.bloom_rationale)}</p>`
-            : ""
-        }
       </article>`
       )
       .join("");
@@ -1705,13 +1641,17 @@
       });
     });
 
-    $("theme-toggle-btn").addEventListener("click", () => {
-      const current = document.documentElement.getAttribute("data-theme") || "light";
-      const next = current === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch (_) {}
+    document.querySelectorAll(".results-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.resultsTab;
+        document.querySelectorAll(".results-tab").forEach((t) => {
+          const isMatch = t === tab;
+          t.classList.toggle("active", isMatch);
+          t.setAttribute("aria-selected", String(isMatch));
+        });
+        $("results-tab-review").classList.toggle("hidden", target !== "review");
+        $("results-tab-insights").classList.toggle("hidden", target !== "insights");
+      });
     });
   }
 

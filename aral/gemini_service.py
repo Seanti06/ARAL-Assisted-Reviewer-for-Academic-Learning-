@@ -320,9 +320,11 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         if parts:
             dist_line = f"Target Bloom's Cognitive Distribution: {', '.join(parts)}.\n"
 
+    target_count = max(35, req.question_count) if req.auto_count else req.question_count
     count_instruction = (
-        f"Generate as many comprehensive, high-quality, non-redundant reviewer items as the study material genuinely supports "
-        f"(aim for up to {req.question_count} items covering all key concepts)."
+        f"Generate at least {target_count} comprehensive, high-quality, non-redundant reviewer items "
+        f"(you may exceed {target_count} whenever the study material supports additional distinct concepts; "
+        f"aim for full coverage across every section)."
         if req.auto_count
         else f"Generate exactly {req.question_count} reviewer items."
     )
