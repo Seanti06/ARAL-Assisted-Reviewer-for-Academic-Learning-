@@ -76,7 +76,6 @@ REVIEWER_SCHEMA: dict[str, Any] = {
                     "explanation",
                     "bloom_level",
                     "knowledge_dimension",
-                    "bloom_rationale",
                     "chapter",
                     "topic",
                 ],
@@ -144,7 +143,7 @@ CRITICAL RULES:
    - Classify each item by the ACTUAL COGNITIVE PROCESS the student must perform to arrive at the answer — NEVER rely superficially on action verbs alone.
    - Assign one cognitive level: Remember, Understand, Apply, Analyze, Evaluate, or Create.
    - Assign one knowledge dimension: Factual, Conceptual, Procedural, or Metacognitive.
-   - Write a 1-sentence `bloom_rationale` explaining why the mental task requires that exact cognitive level and knowledge dimension.
+   - Keep `explanation` to 1 crisp, helpful sentence so large question sets generate quickly.
 4. Authentic Create-Level Tasks:
    - Never force a `Create`-level objective into a multiple-choice question.
    - Every `Create` item MUST use `item_type = "create_task"` and present an authentic practical task, design activity, proposal, architecture/study plan, or scenario synthesis rooted in the material, with 3-4 concrete `rubric_criteria` and a thorough `model_answer`.
@@ -186,15 +185,16 @@ def _create_interaction_with_fallback(
     input_text: str,
     schema: dict[str, Any],
 ) -> Any:
-    """Call Interactions API with a fast timeout and automatic fallback to Flash-Lite."""
-    candidates = [primary_model]
-    if primary_model != _FALLBACK_MODEL:
-        candidates.append(_FALLBACK_MODEL)
+    """Call Interactions API with fast primary routing and automatic fallback to Flash-Lite."""
+    if primary_model in ("", "gemini-4-hydrogen", _FALLBACK_MODEL):
+        candidates = [_FALLBACK_MODEL]
+    else:
+        candidates = [primary_model, _FALLBACK_MODEL]
 
     last_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        req_timeout = 12.0 if has_fallback else 45.0
+        req_timeout = 12.0 if has_fallback else 55.0
         try:
             return genai_client.interactions.create(
                 model=model_name,

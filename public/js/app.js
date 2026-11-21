@@ -185,13 +185,16 @@
 
   async function apiJson(url, options = {}) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 90000);
+    const timeoutMs = options.timeoutMs || 115000;
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
-      response = await fetch(url, { ...options, signal: controller.signal });
+      const fetchOpts = { ...options, signal: controller.signal };
+      delete fetchOpts.timeoutMs;
+      response = await fetch(url, fetchOpts);
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("The request timed out. Please try again or reduce the question count.");
+        throw new Error("The request timed out. Please try again or focus on fewer chapters.");
       }
       throw err;
     } finally {
@@ -598,7 +601,7 @@
   // --- Step 3: Configure Reviewer ---
   function computeAutoQuestionCount() {
     const words = Number((state.extracted && state.extracted.total_words) || 500);
-    return Math.min(60, Math.max(35, Math.round(words / 55)));
+    return Math.min(45, Math.max(35, Math.round(words / 65)));
   }
 
   function updateConfigSummary() {
