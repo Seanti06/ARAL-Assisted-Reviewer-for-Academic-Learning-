@@ -351,9 +351,14 @@
         });
         const ok = btn.dataset.correct === "true";
         btn.classList.add(ok ? "is-correct" : "is-wrong");
-        $("hero-mastery-pct").textContent = ok ? "100%" : "0%";
-        const bar = $("hero-mastery-bar");
-        if (bar) bar.style.width = ok ? "100%" : "20%";
+        const fb = $("hero-preview-feedback");
+        if (fb) {
+          fb.textContent = ok
+            ? "Correct — Mitochondria generate most of the cell's ATP."
+            : "Not quite — Mitochondria produce most of the cell's ATP.";
+          fb.classList.toggle("is-good", ok);
+          fb.classList.toggle("is-bad", !ok);
+        }
       });
     });
   }

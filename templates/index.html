@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>ARAL — AI-Powered Academic Study Reviewer</title>
+  <title>ARAL — Assisted Reviewer for Academic Learning</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app.css">
   <script>
     (function () {
@@ -143,10 +143,9 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-copy">
-            <span class="hero-pill">Interactive Study Platform &middot; Free &amp; No Sign-Up</span>
-            <h1 class="hero-title">Your Handouts. Your Learning. Your Next Achievement.</h1>
+            <h1 class="hero-title">Turn Your Class Handouts Into Practice Quizzes.</h1>
             <p class="hero-lead">
-              Turn your notes, slides, and PDFs into interactive quizzes and flashcards in seconds.
+              Upload your PDF, Word, or PowerPoint notes and practice with instant quizzes and flashcards before exam day.
             </p>
             <div class="hero-actions">
               <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
@@ -173,6 +172,9 @@
                 <button type="button" class="preview-opt" data-correct="false">
                   <span class="opt-letter">A.</span>
                   <span>Golgi apparatus</span>
+                  <span class="opt-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                  </span>
                 </button>
                 <button type="button" class="preview-opt is-correct" data-correct="true">
                   <span class="opt-letter">B.</span>
@@ -184,21 +186,19 @@
                 <button type="button" class="preview-opt" data-correct="false">
                   <span class="opt-letter">C.</span>
                   <span>Ribosome</span>
+                  <span class="opt-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                  </span>
                 </button>
                 <button type="button" class="preview-opt" data-correct="false">
                   <span class="opt-letter">D.</span>
                   <span>Lysosome</span>
+                  <span class="opt-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                  </span>
                 </button>
               </div>
-              <div class="preview-mastery">
-                <div class="preview-mastery-head">
-                  <span>Progress</span>
-                  <span class="tabular-nums" id="hero-mastery-pct">100%</span>
-                </div>
-                <div class="preview-mastery-track">
-                  <div class="preview-mastery-fill is-blue" id="hero-mastery-bar" style="width: 100%;"></div>
-                </div>
-              </div>
+              <p class="preview-feedback is-good" id="hero-preview-feedback">Correct — Mitochondria generate most of the cell's ATP.</p>
             </div>
 
             <div id="hero-preview-flashcard" class="hidden">
@@ -210,54 +210,31 @@
           </div>
         </div>
 
-        <!-- Feature Highlights -->
+        <!-- What You Get -->
         <section id="landing-features" class="landing-block" aria-labelledby="features-heading">
-          <div class="block-head">
-            <h2 id="features-heading">Everything You Need to Study Smarter</h2>
-          </div>
-          <div class="feature-grid">
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-              </span>
-              <h3>Interactive Quizzes</h3>
-              <p>Practice with instant feedback or test yourself in Exam Mode.</p>
-            </article>
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/></svg>
-              </span>
-              <h3>3D Flip Flashcards</h3>
-              <p>Shuffle decks, mark tough cards, and review fast.</p>
-            </article>
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-              </span>
-              <h3>Smart Question Depth</h3>
-              <p>Covers recall, understanding, analysis, and real-world scenarios.</p>
-            </article>
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
-              </span>
-              <h3>Clear Score Breakdown</h3>
-              <p>Spot strong topics and weak areas right after finishing.</p>
-            </article>
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-              </span>
-              <h3>Multi-File Upload</h3>
-              <p>Works with PDF, Word, PowerPoint, and text handouts.</p>
-            </article>
-            <article class="feature-card surface-panel">
-              <span class="feature-icon is-blue" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              </span>
-              <h3>Easy Exports</h3>
-              <p>Save your reviewer anytime as DOCX, Markdown, or PDF.</p>
-            </article>
+          <div class="feature-split surface-panel">
+            <div class="feature-split-lead">
+              <h2 id="features-heading">From Raw Lecture Notes to Exam Readiness</h2>
+              <p>Everything stays in one focused study workspace with zero account setup.</p>
+            </div>
+            <ul class="feature-rows">
+              <li>
+                <strong>Instant Practice &amp; Exam Modes</strong>
+                <span>Check answers immediately as you study, or lock answers until you submit.</span>
+              </li>
+              <li>
+                <strong>7 Study Formats</strong>
+                <span>Switch between Multiple Choice, Flashcards, True/False, Identification, Fill in the Blanks, Short Answer, and Mixed.</span>
+              </li>
+              <li>
+                <strong>PDF, Word &amp; PowerPoint Support</strong>
+                <span>Drop your handouts or lecture decks directly into the browser.</span>
+              </li>
+              <li>
+                <strong>Clean PDF Answer Key</strong>
+                <span>Save all questions and correct answers sequentially to review offline.</span>
+              </li>
+            </ul>
           </div>
         </section>
 
@@ -280,7 +257,7 @@
             <li class="timeline-step surface-panel">
               <span class="timeline-num">3</span>
               <h3>Set Difficulty</h3>
-              <p>Easy, moderate, or difficult.</p>
+              <p>Easy, medium, or hard.</p>
             </li>
             <li class="timeline-step surface-panel">
               <span class="timeline-num">4</span>
@@ -289,8 +266,8 @@
             </li>
             <li class="timeline-step surface-panel">
               <span class="timeline-num">5</span>
-              <h3>Practice &amp; Track</h3>
-              <p>Check scores and retry misses.</p>
+              <h3>Practice &amp; Save</h3>
+              <p>Check scores and save as PDF.</p>
             </li>
           </ol>
         </section>
@@ -898,8 +875,8 @@
 
   <footer class="app-footer no-print">
     <div class="container footer-grid">
-      <span><strong>ARAL</strong> &mdash; Study Reviewer</span>
-      <span>Anonymous &middot; Files cleared after use &middot; &copy; 2026 ARAL</span>
+      <span><strong>ARAL</strong> &mdash; Assisted Reviewer for Academic Learning</span>
+      <span>&copy; 2026 ARAL</span>
     </div>
   </footer>
 
