@@ -1220,7 +1220,18 @@ h3 {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 1.25rem;
-  align-items: start;
+  align-items: stretch;
+}
+
+.upload-layout > .surface-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.upload-layout > .surface-panel .panel-actions {
+  margin-top: auto;
+  padding-top: 1rem;
 }
 
 .dropzone {
@@ -2110,7 +2121,13 @@ h3 {
   display: grid;
   grid-template-columns: 1fr 270px;
   gap: 1.25rem;
-  align-items: start;
+  align-items: stretch;
+}
+
+.question-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .question-head {
@@ -2262,16 +2279,17 @@ h3 {
 .feedback-box p { margin: 0.35rem 0; }
 
 .question-footer {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  margin-top: auto;
+  padding-top: 1.25rem;
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
 }
 
 .navigator-panel {
-  position: sticky;
-  top: 128px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .nav-panel-head {
@@ -2321,7 +2339,8 @@ h3 {
 }
 
 .nav-legend {
-  margin-top: 0.85rem;
+  margin-top: auto;
+  padding-top: 0.85rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
