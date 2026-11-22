@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import random
 import re
@@ -450,43 +451,135 @@ def _normalize_generated_item(
         return None
 
 
+def _split_source_chunks(text: str, *, max_total_chars: int = 80_000) -> list[str]:
+    """Split long study material into 2-3 clean paragraph-aligned chunks for parallel generation."""
+    trimmed = text[:max_total_chars].strip()
+    n = len(trimmed)
+    if n <= 12_000:
+        return [trimmed]
+    num_chunks = 2 if n <= 30_000 else 3
+    target_len = n // num_chunks
+    chunks: list[str] = []
+    start = 0
+    for idx in range(num_chunks):
+        if idx == num_chunks - 1:
+            part = trimmed[start:].strip()
+            if part:
+                chunks.append(part)
+            break
+        split_at = start + target_len
+        newline_pos = trimmed.find("\n\n", split_at - 600, min(n, split_at + 1200))
+        if newline_pos == -1:
+            newline_pos = trimmed.find("\n", split_at - 300, min(n, split_at + 800))
+        if newline_pos != -1 and newline_pos > start + 1000:
+            split_at = newline_pos
+        part = trimmed[start:split_at].strip()
+        if part:
+            chunks.append(part)
+        start = split_at
+    return chunks or [trimmed]
+
+
+_STOPWORDS = {
+    "the", "and", "for", "that", "with", "from", "this", "which", "what", "when",
+    "where", "does", "into", "about", "between", "following", "most", "best", "used",
+    "are", "is", "in", "of", "to", "a", "an", "on", "as", "by", "or", "be",
+}
+
+
+def _prompt_tokens(prompt: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]{3,}", prompt.lower())
+    return {w for w in words if w not in _STOPWORDS}
+
+
 def generate_reviewer(
     request: GenerateRequest,
     settings: Settings,
     *,
     client: Any | None = None,
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
-    """Call Google Gemini Interactions API to produce a validated reviewer set."""
+    """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
 
-    try:
+    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
+    chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
+
+    def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
+        if total_chunks == 1:
+            chunk_req = request
+        else:
+            per_chunk_target = max(25, (max(35, request.question_count) + total_chunks - 1) // total_chunks)
+            chunk_req = request.model_copy(
+                update={"source_text": chunk_text, "question_count": per_chunk_target}
+            )
         interaction = _create_interaction_with_fallback(
             genai_client,
             settings.gemini_model,
             system_instruction=_GENERATION_SYSTEM_PROMPT,
-            input_text=_build_generation_prompt(request),
+            input_text=_build_generation_prompt(chunk_req),
             schema=REVIEWER_SCHEMA,
         )
-    except ConfigError:
+        return _parse_json_output(interaction)
+
+    chunk_outputs: list[dict[str, Any]] = []
+    try:
+        if len(chunks) == 1:
+            chunk_outputs.append(_call_chunk(chunks[0], 0, 1))
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(chunks)) as pool:
+                futures = [
+                    pool.submit(_call_chunk, ch, idx, len(chunks))
+                    for idx, ch in enumerate(chunks)
+                ]
+                for fut in futures:
+                    try:
+                        chunk_outputs.append(fut.result())
+                    except ConfigError:
+                        raise
+                    except Exception as exc:
+                        print(f"[ARAL chunk failed] err={exc}")
+            if not chunk_outputs:
+                raise GeminiServiceError("AI service is temporarily unavailable. Please try again.")
+    except (ConfigError, GeminiServiceError):
         raise
     except Exception as exc:
         print(f"[ARAL generation error] {exc}")
         raise GeminiServiceError("AI service is temporarily unavailable. Please try again.") from exc
 
-    data = _parse_json_output(interaction)
-
     chapters: list[ChapterSummary] = []
-    for ch in data.get("chapters") or []:
-        if isinstance(ch, dict) and str(ch.get("name", "")).strip():
-            chapters.append(
-                ChapterSummary(
-                    name=str(ch["name"]).strip(),
-                    topics=[str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()],
-                )
-            )
+    seen_chapters: set[str] = set()
+    for data in chunk_outputs:
+        for ch in data.get("chapters") or []:
+            if isinstance(ch, dict) and str(ch.get("name", "")).strip():
+                ch_name = str(ch["name"]).strip()
+                if ch_name.casefold() not in seen_chapters:
+                    seen_chapters.add(ch_name.casefold())
+                    chapters.append(
+                        ChapterSummary(
+                            name=ch_name,
+                            topics=[str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()],
+                        )
+                    )
 
     items: list[SecretReviewerItem] = []
     seen_prompts: set[str] = set()
+    seen_token_sets: list[set[str]] = []
+
+    def _is_redundant(prompt_text: str) -> bool:
+        norm_key = re.sub(r"\W+", " ", prompt_text.lower()).strip()
+        if not norm_key or norm_key in seen_prompts:
+            return True
+        tokens = _prompt_tokens(prompt_text)
+        if len(tokens) >= 4:
+            for prev in seen_token_sets:
+                if not prev:
+                    continue
+                overlap = len(tokens & prev) / len(tokens | prev)
+                if overlap >= 0.78:
+                    return True
+        seen_prompts.add(norm_key)
+        seen_token_sets.append(tokens)
+        return False
 
     def _add_unique_items(raw_list: list[Any]) -> None:
         for raw_item in raw_list:
@@ -495,15 +588,13 @@ def generate_reviewer(
             parsed = _normalize_generated_item(raw_item, len(items) + 1, request)
             if parsed is None:
                 continue
-            norm_key = re.sub(r"\W+", " ", parsed.prompt.lower()).strip()
-            if norm_key and norm_key not in seen_prompts:
-                seen_prompts.add(norm_key)
+            if not _is_redundant(parsed.prompt):
                 items.append(parsed)
 
-    _add_unique_items(data.get("items") or [])
+    for data in chunk_outputs:
+        _add_unique_items(data.get("items") or [])
 
-    # If auto_count is enabled and Gemini returned fewer than 35 items,
-    # run a single fast non-redundant top-up pass to guarantee 35+ items.
+    # If auto_count is enabled and total is still below 35, run one fast non-redundant top-up pass.
     if request.auto_count and len(items) < 35 and client is None:
         needed = 35 - len(items)
         existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:60])
@@ -536,7 +627,10 @@ def generate_reviewer(
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
-    title = str(data.get("title") or "").strip() or "ARAL Study Reviewer"
+    title = next(
+        (str(d.get("title") or "").strip() for d in chunk_outputs if str(d.get("title") or "").strip()),
+        "ARAL Study Reviewer",
+    )
     return title, chapters, items
 
 
