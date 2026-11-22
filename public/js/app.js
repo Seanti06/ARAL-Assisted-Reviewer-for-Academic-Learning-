@@ -160,6 +160,8 @@
         elapsedSeconds: state.elapsedSeconds,
         results: state.results,
         analytics: state.analytics,
+        lastGeneratePayload: state.lastGeneratePayload,
+        pendingGeneration: Boolean(state.pendingGeneration),
       };
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
     } catch (_) {}
@@ -186,38 +188,83 @@
     $("global-alert").classList.add("hidden");
   }
 
-  async function apiJson(url, options = {}) {
-    const controller = new AbortController();
-    const timeoutMs = options.timeoutMs || 115000;
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    let response;
-    try {
-      const fetchOpts = { ...options, signal: controller.signal };
-      delete fetchOpts.timeoutMs;
-      response = await fetch(url, fetchOpts);
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        throw new Error("The request timed out. Please try again or focus on fewer chapters.");
-      }
-      throw err;
-    } finally {
-      clearTimeout(timeoutId);
-    }
-    if (!response.ok) {
-      let detail = `Request failed (${response.status}).`;
-      try {
-        const err = await response.json();
-        if (err && err.detail) {
-          detail = Array.isArray(err.detail)
-            ? err.detail.map((d) => d.msg || d).join(" ")
-            : String(err.detail);
+  function waitForVisibleTab() {
+    if (document.visibilityState === "visible") return Promise.resolve();
+    return new Promise((resolve) => {
+      const onVis = () => {
+        if (document.visibilityState === "visible") {
+          document.removeEventListener("visibilitychange", onVis);
+          resolve();
         }
-      } catch (_) {}
-      const error = new Error(detail);
-      error.status = response.status;
-      throw error;
+      };
+      document.addEventListener("visibilitychange", onVis);
+    });
+  }
+
+  function withActiveLock(fn) {
+    if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
+      return navigator.locks.request("aral-active-request", fn);
     }
-    return response.json();
+    return fn();
+  }
+
+  function isTransientNetworkDrop(err) {
+    if (!err) return false;
+    if (err.name === "TypeError") return true;
+    const msg = String(err.message || "").toLowerCase();
+    return msg.includes("failed to fetch") || msg.includes("load failed") || msg.includes("networkerror");
+  }
+
+  async function apiJson(url, options = {}) {
+    const retryOnDrop = Boolean(options.retryOnDrop);
+    const onResuming = typeof options.onResuming === "function" ? options.onResuming : null;
+    const maxAttempts = retryOnDrop ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timeoutMs = options.timeoutMs || 115000;
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      let response;
+      try {
+        const fetchOpts = { ...options, signal: controller.signal };
+        delete fetchOpts.timeoutMs;
+        delete fetchOpts.retryOnDrop;
+        delete fetchOpts.onResuming;
+        response = await withActiveLock(() => fetch(url, fetchOpts));
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const tabWasHidden = document.visibilityState === "hidden";
+        if (attempt < maxAttempts && (isTransientNetworkDrop(err) || (err && err.name === "AbortError" && tabWasHidden))) {
+          await waitForVisibleTab();
+          if (onResuming) onResuming();
+          continue;
+        }
+        if (err && err.name === "AbortError") {
+          throw new Error("The request timed out. Please try again.");
+        }
+        if (isTransientNetworkDrop(err)) {
+          throw new Error("Connection was interrupted while switching tabs. Please click Retry.");
+        }
+        throw err;
+      }
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        let detail = `Request failed (${response.status}).`;
+        try {
+          const err = await response.json();
+          if (err && err.detail) {
+            detail = Array.isArray(err.detail)
+              ? err.detail.map((d) => d.msg || d).join(" ")
+              : String(err.detail);
+          }
+        } catch (_) {}
+        const error = new Error(detail);
+        error.status = response.status;
+        throw error;
+      }
+      return response.json();
+    }
   }
 
   function setButtonLoading(btn, loading, busyLabel) {
@@ -533,7 +580,7 @@
     const btn = $("extract-btn");
     setButtonLoading(btn, true, "Extracting...");
     try {
-      const data = await apiJson("/api/extract", { method: "POST", body: formData });
+      const data = await apiJson("/api/extract", { method: "POST", body: formData, retryOnDrop: true });
       state.extracted = data;
       state.focusChapters = [];
       saveState();
@@ -636,9 +683,16 @@
     });
   }
 
+  let isGenerating = false;
+
   async function runGeneration(payload) {
+    if (isGenerating) return;
+    isGenerating = true;
     state.lastGeneratePayload = payload;
+    state.pendingGeneration = true;
+    saveState();
     goToStep("generate");
+    $("generating-status").textContent = "Analyzing your study material and preparing your questions...";
     $("gen-error-panel").classList.add("hidden");
     $("gen-complete-panel").classList.add("hidden");
     $("gen-skeleton").classList.remove("hidden");
@@ -661,6 +715,10 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        retryOnDrop: true,
+        onResuming: () => {
+          $("generating-status").textContent = "Tab returned — resuming reviewer generation...";
+        },
       });
 
       clearInterval(genStageTimer);
@@ -670,6 +728,7 @@
       $("gen-skeleton").classList.add("hidden");
       $("gen-complete-panel").classList.remove("hidden");
 
+      state.pendingGeneration = false;
       state.sessionToken = data.session_token;
       state.expiresAt = data.expires_at;
       state.reviewer = data;
@@ -689,9 +748,13 @@
       showToast("Reviewer generated successfully!", "success");
     } catch (err) {
       clearInterval(genStageTimer);
+      state.pendingGeneration = false;
+      saveState();
       $("gen-skeleton").classList.add("hidden");
       $("gen-error-text").textContent = err.message;
       $("gen-error-panel").classList.remove("hidden");
+    } finally {
+      isGenerating = false;
     }
   }
 
@@ -1650,6 +1713,10 @@
     initConfigureStep();
     initStudyStep();
     initResultsAndChrome();
-    goToStep(state.step || "landing");
+    if (state.pendingGeneration && state.lastGeneratePayload) {
+      runGeneration(state.lastGeneratePayload);
+    } else {
+      goToStep(state.step || "landing");
+    }
   });
 })();
