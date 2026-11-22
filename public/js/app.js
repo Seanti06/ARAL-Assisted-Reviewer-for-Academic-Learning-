@@ -1253,10 +1253,10 @@
   function initStudyStep() {
     $("study-exit-btn").addEventListener("click", () => {
       openModal({
-        title: "Exit Active Study Session?",
-        body: "You can return to Customize or Home. Your current session answers remain saved in this browser tab until cleared.",
-        okLabel: "Exit to Configure",
-        onConfirm: () => goToStep("configure"),
+        title: "Leave This Study Session?",
+        body: "If you leave this session, your current reviewer and progress will be lost.",
+        okLabel: "Leave to Home",
+        onConfirm: clearAllSession,
       });
     });
 
@@ -1645,6 +1645,8 @@
     state.elapsedSeconds = 0;
     state.results = null;
     state.analytics = null;
+    state.lastGeneratePayload = null;
+    state.pendingGeneration = false;
     goToStep("landing");
     showToast("Session cleared", "success");
   }
