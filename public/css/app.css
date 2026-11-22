@@ -1002,17 +1002,23 @@ h3 {
 }
 
 .timeline-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-ink);
-  font-size: 0.82rem;
+  display: inline-block;
+  color: var(--primary);
+  font-size: 0.76rem;
   font-weight: 700;
-  margin-bottom: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.45rem;
+}
+
+.mini-method-type {
+  display: inline-block;
+  color: var(--ink-subtle);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.45rem;
 }
 
 .mini-methods-grid {

@@ -102,7 +102,7 @@
             </p>
             <div class="hero-actions">
               <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
-                Start Reviewing
+                Upload Your Notes
               </button>
             </div>
           </div>
@@ -185,12 +185,12 @@
           </div>
           <ol class="timeline-grid">
             <li class="timeline-step surface-panel">
-              <span class="timeline-num">1</span>
+              <span class="timeline-num">Step 1</span>
               <h3>Pick a Format</h3>
               <p>Quiz, flashcards, or mixed.</p>
             </li>
             <li class="timeline-step surface-panel">
-              <span class="timeline-num">2</span>
+              <span class="timeline-num">Step 2</span>
               <h3>Add Your Notes</h3>
               <p>Drop PDFs, slides, or docs.</p>
             </li>
@@ -200,12 +200,12 @@
               <p>Easy, medium, or hard.</p>
             </li>
             <li class="timeline-step surface-panel">
-              <span class="timeline-num">4</span>
+              <span class="timeline-num">Step 4</span>
               <h3>Build Reviewer</h3>
               <p>Questions from your material.</p>
             </li>
             <li class="timeline-step surface-panel">
-              <span class="timeline-num">5</span>
+              <span class="timeline-num">Step 5</span>
               <h3>Practice &amp; Save</h3>
               <p>Check scores and save as PDF.</p>
             </li>
@@ -220,9 +220,7 @@
           <div class="mini-methods-grid">
             {% for method in methods %}
             <div class="mini-method-card surface-panel">
-              <div class="mini-method-top">
-                <span class="badge">{{ method.badge }}</span>
-              </div>
+              <span class="mini-method-type">{{ method.badge }}</span>
               <h3>{{ method.title }}</h3>
               <p>{{ method.subtitle }}</p>
             </div>
