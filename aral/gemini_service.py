@@ -324,9 +324,9 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
     target_count = max(40, req.question_count) if req.auto_count else req.question_count
     count_instruction = (
         f"CRITICAL QUANTITY REQUIREMENT: You MUST generate a minimum of 35 distinct, non-redundant reviewer items, "
-        f"and break past that minimum whenever the uploaded document supports more (aim for {target_count}+ items "
+        f"and exceed 35 with NO artificial upper cap whenever the uploaded document supports more (aim for {target_count}+ items "
         f"covering every section, definition, example, and detail). "
-        f"Do NOT stop at 15, 20, or 35 if there are still uncovered concepts; exhaustively cover the full material without repeating or rephrasing the same question."
+        f"Do NOT stop at 15, 20, 35, or 80 if uncovered concepts remain; exhaustively cover the full material without repeating or rephrasing the same question."
         if req.auto_count
         else f"Generate exactly {req.question_count} reviewer items."
     )
@@ -502,15 +502,14 @@ def generate_reviewer(
 
     _add_unique_items(data.get("items") or [])
 
-    # If auto_count is enabled and Gemini returned fewer than the document-scaled target (min 35),
-    # run a single fast non-redundant top-up pass to break past early stopping.
-    desired_min = max(35, min(request.question_count, 75))
-    if request.auto_count and len(items) < desired_min and client is None:
-        needed = desired_min - len(items)
+    # If auto_count is enabled and Gemini returned fewer than 35 items,
+    # run a single fast non-redundant top-up pass to guarantee 35+ items.
+    if request.auto_count and len(items) < 35 and client is None:
+        needed = 35 - len(items)
         existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:60])
         followup_prompt = (
-            f"Generate {needed + 5} MORE distinct, non-redundant `{request.method}` reviewer items "
-            f"from uncovered exam questions or handout/lecture notes in <study_material> so the total reaches at least {desired_min} items.\n"
+            f"Generate {needed + 10} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"from uncovered exam questions or handout/lecture notes in <study_material> so the total reaches at least 35 items (exceed 35 if more concepts remain).\n"
             f"Preserve any uncovered exam questions and their exact selections verbatim. Do NOT repeat, rephrase, or invent duplicates of any already-generated questions:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
             f"<study_material>\n{request.source_text[:60_000]}\n</study_material>"

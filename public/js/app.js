@@ -643,7 +643,7 @@
   // --- Step 3: Configure Reviewer ---
   function computeAutoQuestionCount() {
     const words = Number((state.extracted && state.extracted.total_words) || 500);
-    return Math.min(80, Math.max(35, Math.round(words / 65)));
+    return Math.max(35, Math.round(words / 65));
   }
 
   function updateConfigSummary() {
