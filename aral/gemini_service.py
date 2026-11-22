@@ -468,7 +468,8 @@ def generate_reviewer(
     except ConfigError:
         raise
     except Exception as exc:
-        raise GeminiServiceError(f"Gemini generation failed: {exc}") from exc
+        print(f"[ARAL generation error] {exc}")
+        raise GeminiServiceError("AI service is temporarily unavailable. Please try again.") from exc
 
     data = _parse_json_output(interaction)
 
@@ -582,7 +583,8 @@ def evaluate_short_answers(
     except ConfigError:
         raise
     except Exception as exc:
-        raise GeminiServiceError(f"Gemini evaluation failed: {exc}") from exc
+        print(f"[ARAL evaluation error] {exc}")
+        raise GeminiServiceError("AI evaluation is temporarily unavailable. Please try again.") from exc
 
     data = _parse_json_output(interaction)
     eval_map: dict[str, dict[str, Any]] = {

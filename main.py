@@ -103,7 +103,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 _CSP_HEADER = (
     "default-src 'self'; "
     "script-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "style-src 'self' https://fonts.googleapis.com; "
     "font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data:; "
     "connect-src 'self'; "
@@ -120,6 +120,7 @@ async def add_security_headers(request: Request, call_next: Any) -> Response:
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     response.headers.setdefault("Content-Security-Policy", _CSP_HEADER)
     return response
 
@@ -160,12 +161,15 @@ _rate_limiter = _SlidingWindowRateLimiter()
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    vercel_ip = request.headers.get("x-vercel-forwarded-for", "").strip()
+    if vercel_ip:
+        return vercel_ip.split(",")[0].strip()
     real_ip = request.headers.get("x-real-ip", "").strip()
     if real_ip:
         return real_ip
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 

@@ -176,7 +176,7 @@ class ExtractResponse(BaseModel):
 
 class GenerateRequest(BaseModel):
     source_text: str = Field(..., min_length=40, max_length=120_000)
-    source_filenames: list[str] = Field(default_factory=list)
+    source_filenames: list[str] = Field(default_factory=list, max_length=10)
     method: ReviewMethod
     study_mode: StudyMode = "practice"
     difficulty: DifficultyLevel = "mixed"
@@ -190,6 +190,11 @@ class GenerateRequest(BaseModel):
     focus_chapters: list[str] = Field(default_factory=list)
     include_create_tasks: bool = True
     randomize_order: bool = False
+
+    @field_validator("source_filenames")
+    @classmethod
+    def sanitize_filenames(cls, value: list[str]) -> list[str]:
+        return [str(name).strip()[:255] for name in value if str(name).strip()][:10]
 
     @field_validator("bloom_levels")
     @classmethod
@@ -294,6 +299,20 @@ class QuizSubmitRequest(BaseModel):
     answers: dict[str, Any] = Field(default_factory=dict)
     elapsed_seconds: int | None = Field(default=None, ge=0)
 
+    @field_validator("answers")
+    @classmethod
+    def validate_answers_bounds(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if len(value) > 150:
+            raise ValueError("Too many answer entries in submission.")
+        bounded: dict[str, Any] = {}
+        for k, v in value.items():
+            key = str(k)[:64]
+            if isinstance(v, str) and len(v) > 12_000:
+                bounded[key] = v[:12_000]
+            else:
+                bounded[key] = v
+        return bounded
+
 
 class EvaluatedItem(BaseModel):
     id: str
@@ -388,7 +407,7 @@ class ClearSessionRequest(BaseModel):
 
 class RetryIncorrectRequest(BaseModel):
     session_token: str = Field(..., min_length=10)
-    incorrect_item_ids: list[str] = Field(..., min_length=1)
+    incorrect_item_ids: list[str] = Field(..., min_length=1, max_length=150)
 
 
 class ClearSessionResponse(BaseModel):
