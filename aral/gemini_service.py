@@ -61,7 +61,10 @@ REVIEWER_SCHEMA: dict[str, Any] = {
                         "description": "4 options of balanced length (within 2-3 words of each other); never make the correct choice the longest.",
                         "items": {"type": "string"},
                     },
-                    "correct_option_index": {"type": "integer"},
+                    "correct_option_index": {
+                        "type": "integer",
+                        "description": "0, 1, 2, or 3. Distribute answers evenly across 0, 1, 2, and 3 across consecutive questions.",
+                    },
                     "correct_answer": {"type": "string"},
                     "acceptable_answers": {"type": "array", "items": {"type": "string"}},
                     "model_answer": {"type": "string"},
@@ -153,7 +156,10 @@ _MCQ_REBALANCE_SCHEMA = {
                         "description": "4 options of balanced length (within 2-3 words of each other); never make the correct choice the longest.",
                         "items": {"type": "string"},
                     },
-                    "correct_option_index": {"type": "integer"},
+                    "correct_option_index": {
+                        "type": "integer",
+                        "description": "0, 1, 2, or 3. Distribute answers evenly across 0, 1, 2, and 3 across consecutive questions.",
+                    },
                 },
                 "required": ["id", "options", "correct_option_index"],
             },
@@ -237,7 +243,7 @@ def _create_interaction_with_fallback(
     last_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        default_timeout = 12.0 if has_fallback else 24.0
+        default_timeout = 12.0 if has_fallback else 26.0
         req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
         req_timeout = max(5.0, req_timeout)
         try:
@@ -358,14 +364,12 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         if parts:
             dist_line = f"Target Bloom's Cognitive Distribution: {', '.join(parts)}.\n"
 
-    target_count = max(40, req.question_count) if req.auto_count else req.question_count
+    target_count = min(55, max(38, req.question_count)) if req.auto_count else req.question_count
     count_instruction = (
-        f"CRITICAL QUANTITY REQUIREMENT: You MUST generate a minimum of 35 distinct, non-redundant reviewer items, "
-        f"and exceed 35 with NO artificial upper cap whenever the uploaded document supports more (aim for {target_count}+ items "
-        f"covering every section, definition, example, and detail). "
-        f"Do NOT stop at 15, 20, 35, or 80 if uncovered concepts remain; exhaustively cover the full material without repeating or rephrasing the same question."
+        f"QUANTITY REQUIREMENT: Generate {target_count} distinct, non-redundant reviewer items "
+        f"(minimum 35, exceeding 35 cleanly without repeating or rephrasing the same question) covering the key concepts in <study_material>."
         if req.auto_count
-        else f"Generate exactly {req.question_count} reviewer items."
+        else f"Generate exactly {req.question_count} distinct, non-redundant reviewer items covering the material."
     )
 
     difficulty_label = "normal" if req.difficulty in ("medium", "mixed") else req.difficulty
@@ -545,20 +549,20 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
-    # Keep total generation within a ~26s budget so even big docs finish well under 30s.
-    deadline = time.monotonic() + 26.0
+    deadline = time.monotonic() + 28.0
     gen_model = _PRIMARY_MODEL
 
-    use_parallel = request.auto_count and client is None and len(request.source_text) > 10_000
+    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
     chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
 
     def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
         if total_chunks == 1:
             chunk_req = request
         else:
-            per_chunk_target = max(18, (max(36, request.question_count) + total_chunks - 1) // total_chunks)
+            # Cap per-chunk items so 2-3 parallel calls finish in ~12-20s while exceeding 35 total items.
+            per_chunk_target = max(18, min(22, (max(45, request.question_count) + total_chunks - 1) // total_chunks))
             chunk_req = request.model_copy(
-                update={"source_text": chunk_text, "question_count": per_chunk_target}
+                update={"source_text": chunk_text, "question_count": per_chunk_target, "auto_count": False}
             )
         interaction = _create_interaction_with_fallback(
             genai_client,
