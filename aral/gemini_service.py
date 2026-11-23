@@ -483,7 +483,7 @@ def _normalize_generated_item(
 def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = False) -> GeminiServiceError:
     if isinstance(exc, GeminiServiceError):
         return exc
-    msg = str(exc or "").lower()
+    msg = f"{type(exc).__name__} {exc or ''}".lower()
     if any(tok in msg for tok in ("429", "quota", "rate limit", "resource_exhausted")):
         return GeminiServiceError("The AI service is busy right now. Wait ~30 seconds and click Retry.")
     if timed_out or "timeout" in msg or "timed out" in msg:
@@ -540,26 +540,50 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
-    deadline = time.monotonic() + 28.0
+    deadline = time.monotonic() + 26.0
     gen_model = _PRIMARY_MODEL
 
-    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
-    chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
+    use_parallel = request.auto_count and client is None
+    if not use_parallel:
+        chunk_specs: list[tuple[str, int, str]] = [
+            (request.source_text[:60_000], request.question_count, "")
+        ]
+    elif len(request.source_text) > 12_000:
+        parts = _split_source_chunks(request.source_text)
+        per_chunk_target = 19 if len(parts) == 2 else 14
+        chunk_specs = [(p, per_chunk_target, "") for p in parts]
+    else:
+        # Short/medium docs still need 35+ items: run 2 complementary 19-item passes in parallel (~15s).
+        trimmed_short = request.source_text[:12_000]
+        chunk_specs = [
+            (
+                trimmed_short,
+                19,
+                "Focus ONLY on foundational definitions, key terms, facts, and core concepts (Remember & Understand).",
+            ),
+            (
+                trimmed_short,
+                19,
+                "Focus ONLY on practical scenarios, comparisons, cause-and-effect, and analytical prompts (Apply, Analyze & Evaluate).",
+            ),
+        ]
 
-    def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
-        if total_chunks == 1:
+    def _call_chunk(spec: tuple[str, int, str]) -> dict[str, Any]:
+        chunk_text, target_n, extra_focus = spec
+        if not use_parallel:
             chunk_req = request
         else:
-            # Keep per-chunk output compact (~14-18 items) so parallel chunks finish in ~12-20s.
-            per_chunk_target = 18 if total_chunks == 2 else 14
             chunk_req = request.model_copy(
-                update={"source_text": chunk_text, "question_count": per_chunk_target, "auto_count": False}
+                update={"source_text": chunk_text, "question_count": target_n, "auto_count": False}
             )
+        prompt_text = _build_generation_prompt(chunk_req)
+        if extra_focus:
+            prompt_text = f"{extra_focus}\n{prompt_text}"
         interaction = _create_interaction_with_fallback(
             genai_client,
             gen_model,
             system_instruction=_GENERATION_SYSTEM_PROMPT,
-            input_text=_build_generation_prompt(chunk_req),
+            input_text=prompt_text,
             schema=REVIEWER_SCHEMA,
             timeout_seconds=max(6.0, deadline - time.monotonic()),
         )
@@ -569,15 +593,12 @@ def generate_reviewer(
     last_chunk_exc: Exception | None = None
     any_timed_out = False
     try:
-        if len(chunks) == 1:
-            chunk_outputs.append(_call_chunk(chunks[0], 0, 1))
+        if len(chunk_specs) == 1:
+            chunk_outputs.append(_call_chunk(chunk_specs[0]))
         else:
-            pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(chunks))
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(chunk_specs))
             try:
-                futures = [
-                    pool.submit(_call_chunk, ch, idx, len(chunks))
-                    for idx, ch in enumerate(chunks)
-                ]
+                futures = [pool.submit(_call_chunk, spec) for spec in chunk_specs]
                 done, pending = concurrent.futures.wait(
                     futures, timeout=max(6.0, deadline - time.monotonic())
                 )
