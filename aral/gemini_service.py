@@ -200,7 +200,7 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
 
 
 def _thinking_level_for(model_name: str) -> str:
-    return "low"
+    return "minimal" if "3.6-flash" in model_name else "low"
 
 
 def _create_interaction_with_fallback(
@@ -516,12 +516,12 @@ def _sample_section_text(text: str, max_chars: int = 6_000) -> str:
 
 
 def _split_source_chunks(text: str, *, max_total_chars: int = 80_000) -> list[str]:
-    """Split study material into 3 compact chunks (14 items each) so parallel calls hit 35+ items in ~13-17s."""
+    """Split study material into 2 compact halves (<=6k chars each) so parallel calls avoid 429s and finish in <=25s."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
     if n < 800:
         return [trimmed]
-    num_chunks = 2 if n < 1_800 else 3
+    num_chunks = 2
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
@@ -581,7 +581,7 @@ def generate_reviewer(
         ]
     else:
         parts = _split_source_chunks(request.source_text)
-        per_chunk_target = 36 if len(parts) == 1 else (20 if len(parts) == 2 else 14)
+        per_chunk_target = 36 if len(parts) == 1 else 19
         chunk_specs = [(p, per_chunk_target, "") for p in parts]
 
     def _call_chunk(spec: tuple[str, int, str], chunk_idx: int = 0) -> dict[str, Any]:
