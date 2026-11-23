@@ -161,7 +161,8 @@ CRITICAL RULES:
    - `fill_in_the_blanks`: `options` = [], `prompt` contains a clear `_____` blank, `correct_answer` is the missing word/phrase, plus `acceptable_answers`.
    - `flashcard`: `options` = [], `prompt` is a clear active-recall front prompt/question, `correct_answer` is a crisp back-of-card answer, `key_takeaway` is a memorable 1-line summary.
    - `short_answer` or `create_task`: `options` = [], `rubric_criteria` has 3-4 gradable criteria, `model_answer` is a complete exemplar answer, `correct_answer` is a concise summary of the expected answer.
-6. Provide a clear, educational `explanation` for every single item so students learn from both right and wrong attempts."""
+6. Provide a clear, educational `explanation` for every single item so students learn from both right and wrong attempts.
+7. TITLE: Set `title` to the clean academic subject or handout title parsed from <study_material>. Disregard and omit any trademarks, brand names, publisher/school names, or trademark/copyright symbols (™, ®, ©)."""
 
 _EVALUATION_SYSTEM_PROMPT = """You are ARAL's fair, constructive academic grader.
 Evaluate each student response strictly against the item's prompt, target cognitive level, rubric criteria, correct answer, and the uploaded source material excerpt inside <reference_excerpt>. Never search the internet or use external facts beyond the uploaded material.
@@ -627,10 +628,12 @@ def generate_reviewer(
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
-    title = next(
+    raw_title = next(
         (str(d.get("title") or "").strip() for d in chunk_outputs if str(d.get("title") or "").strip()),
-        "ARAL Study Reviewer",
+        "Study Reviewer",
     )
+    title = re.sub(r"(?:[™®©]|\((?:TM|R|C)\))", "", raw_title, flags=re.IGNORECASE).strip()
+    title = re.sub(r"\s{2,}", " ", title) or "Study Reviewer"
     return title, chapters, items
 
 
