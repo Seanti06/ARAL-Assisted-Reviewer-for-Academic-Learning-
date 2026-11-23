@@ -491,8 +491,32 @@ def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = Fa
     return GeminiServiceError("AI service is temporarily unavailable. Please try again.")
 
 
-def _split_source_chunks(text: str, *, max_total_chars: int = 65_000) -> list[str]:
-    """Split study material into 2 non-overlapping halves so parallel calls hit 35+ items without 3-way 429 bursts."""
+def _sample_section_text(text: str, max_chars: int = 9_000) -> str:
+    """Keep a chunk within max_chars by sampling paragraphs evenly across the full section."""
+    if len(text) <= max_chars:
+        return text
+    blocks = [b.strip() for b in re.split(r"\n{2,}", text) if b.strip()]
+    if len(blocks) <= 2:
+        return text[:max_chars].strip()
+    total = len(blocks)
+    # Keep first block (chapter/header) + evenly spaced blocks across the whole section.
+    picked: list[str] = []
+    used_chars = 0
+    step = max(1, total // max(4, max_chars // 320))
+    indices = list(range(0, total, step))
+    if (total - 1) not in indices:
+        indices.append(total - 1)
+    for idx in indices:
+        blk = blocks[idx]
+        if used_chars + len(blk) + 2 > max_chars:
+            continue
+        picked.append(blk)
+        used_chars += len(blk) + 2
+    return "\n\n".join(picked) if picked else text[:max_chars].strip()
+
+
+def _split_source_chunks(text: str, *, max_total_chars: int = 80_000) -> list[str]:
+    """Split study material into 2 non-overlapping halves (~9k chars max each) for fast 35+ item coverage."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
     if n < 800:
@@ -506,7 +530,7 @@ def _split_source_chunks(text: str, *, max_total_chars: int = 65_000) -> list[st
         if idx == num_chunks - 1:
             part = trimmed[start:].strip()
             if part:
-                chunks.append(part)
+                chunks.append(_sample_section_text(part))
             break
         split_at = start + target_len
         lo = max(start + 100, split_at - search_pad)
@@ -522,7 +546,7 @@ def _split_source_chunks(text: str, *, max_total_chars: int = 65_000) -> list[st
             split_at = newline_pos
         part = trimmed[start:split_at].strip()
         if part:
-            chunks.append(part)
+            chunks.append(_sample_section_text(part))
         start = split_at
     return chunks or [trimmed]
 
