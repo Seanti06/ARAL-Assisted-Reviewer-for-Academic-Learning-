@@ -192,13 +192,10 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
         raise ConfigError(
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
-    # Allow 1 short retry (~1.5-3s) for brief rate-limit spikes without the SDK's 5-attempt 140s backoff.
+    # Use 1 attempt so slow chunks never multiply into multi-minute waits; fallback handles failures.
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options={
-            "timeout": 24000,
-            "retry_options": {"attempts": 2, "initial_delay": 1.5, "max_delay": 3.0},
-        },
+        http_options={"timeout": 25000, "retry_options": {"attempts": 1}},
     )
 
 
@@ -224,7 +221,8 @@ def _create_interaction_with_fallback(
     last_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        default_timeout = 18.0 if has_fallback else 14.0
+        # Give primary enough time to finish 15-18 items cleanly (aborting at 18s wastes almost-done work).
+        default_timeout = 24.0 if has_fallback else 18.0
         req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
         req_timeout = max(5.0, req_timeout)
         try:
@@ -493,12 +491,12 @@ def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = Fa
 
 
 def _split_source_chunks(text: str, *, max_total_chars: int = 60_000) -> list[str]:
-    """Split long study material into at most 2 clean chunks to limit API rate-limit bursts."""
+    """Split long study material into 2-3 chunks (~14-18 items each) so parallel calls finish fast."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
-    if n <= 22_000:
+    if n <= 12_000:
         return [trimmed]
-    num_chunks = 2
+    num_chunks = 2 if n <= 28_000 else 3
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
@@ -544,15 +542,15 @@ def generate_reviewer(
     deadline = time.monotonic() + 28.0
     gen_model = _PRIMARY_MODEL
 
-    use_parallel = request.auto_count and client is None and len(request.source_text) > 22_000
+    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
     chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
 
     def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
         if total_chunks == 1:
             chunk_req = request
         else:
-            # Target ~20 items per chunk (2 chunks = ~40 items) in ~12-22s while limiting RPM bursts.
-            per_chunk_target = 20
+            # Keep per-chunk output compact (~14-18 items) so parallel chunks finish in ~12-20s.
+            per_chunk_target = 18 if total_chunks == 2 else 14
             chunk_req = request.model_copy(
                 update={"source_text": chunk_text, "question_count": per_chunk_target, "auto_count": False}
             )
