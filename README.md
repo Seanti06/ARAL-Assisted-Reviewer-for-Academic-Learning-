@@ -1,161 +1,147 @@
-# ARAL — AI-Powered Study Reviewer (Vercel Native Python)
+# ARAL — Assisted Reviewer for Academic Learning
 
-**ARAL** is a zero-login, serverless AI study reviewer built specifically for **Vercel's native Python 3.14 runtime** (compatible with Python 3.12–3.15) using **FastAPI**, **Pydantic v2**, **Jinja2**, **Vanilla HTML/CSS/JS**, and the **Google Gemini Interactions API** (`google-genai`).
+**ARAL** is a free, zero-login AI study reviewer web app. Students upload their own handouts, slides, notes, or past exams (`PDF`, `DOCX`, `PPTX`, `TXT`, `MD`) and turn them into interactive quizzes, flashcards, and printable PDF study sheets.
 
-Students upload lecture materials (PDF, DOCX, PPTX, TXT, MD), choose a reviewing method, customize difficulty and **Revised Bloom's Taxonomy (2001)** coverage, study in Exam or Practice mode, view cognitive × knowledge analytics, and export study materials offline — with **no student accounts, no login gates, and no persistent server storage**.
-
----
-
-## Core Features
-
-1. **7 Reviewing Methods (Selected Before Upload):** Multiple Choice (strictly 4 options), Flashcards (3D flip + active recall), True or False, Identification, Fill in the Blanks, Short Answer, and Mixed Examination.
-2. **Revised Bloom's Taxonomy (2001):**
-   - Classifies every question across all **6 Cognitive Levels** (`Remember`, `Understand`, `Apply`, `Analyze`, `Evaluate`, `Create`) and **4 Knowledge Dimensions** (`Factual`, `Conceptual`, `Procedural`, `Metacognitive`) by *actual cognitive skill required*, not naive keyword matching.
-   - **Authentic Create-Level Assessment:** `Create` items generate practical design tasks, proposals, and scenario-based outputs graded against clear rubric criteria instead of forcing synthesis into multiple choice.
-3. **Chapter & Topic Identification:** Automatically detects sections from headings/slides and tags every generated item with `chapter` and `topic`.
-4. **Exam Mode vs. Practice Mode:**
-   - **Exam Mode:** Answer keys and explanations are stripped from frontend payloads and sealed inside an expiring **AES-256-GCM** encrypted session token; `/api/quiz/check-answer` and premature answer exports return HTTP `403`.
-   - **Practice Mode:** Instant answer verification and live AI rubric evaluation per question.
-5. **Multi-Document Extraction & OCR Guard:** Extracts up to **4.0 MB** combined uploads in ephemeral `/tmp` files (deleted immediately after parsing) and detects **image-only / scanned PDFs** to notify users when OCR is required.
-6. **Performance Analytics & Exports:** Score & mastery band summary, 6×4 Bloom × Knowledge matrix, topic strengths/weaknesses, AI explanations, and in-memory exports to **DOCX**, **Markdown**, and **Print / Save as PDF**.
-7. **Responsive Light & Dark Themes:** Desktop, tablet, and mobile layouts with keyboard shortcuts and accessible controls.
+**Privacy & Accuracy:** ARAL generates questions and answers **strictly from your uploaded documents** (it never searches the internet for answers). It has **no accounts and no database**—uploaded files are deleted immediately after text extraction, and session data is cleared when you close the tab.
 
 ---
 
-## Project Architecture
+## How to Use ARAL
+
+1. **Choose a Method:** Pick from 7 study formats:
+   - Multiple Choice
+   - Flashcards (flip cards + self-rating)
+   - True or False
+   - Identification
+   - Fill in the Blanks
+   - Short-Answer Questions
+   - Mixed Examination
+2. **Upload Your Files:** Upload up to 10 files (`4.0 MB` combined). If your file already contains exam questions, ARAL preserves those questions and choices verbatim and fills any extra items from your notes.
+3. **Customize:** Choose **Practice Mode** (instant feedback + color-coded Question Navigator) or **Examination Mode** (answers locked until submission), select chapters to focus on, and set difficulty and question count (`35+` recommended).
+4. **Generate:** ARAL parses your documents and builds your reviewer.
+5. **Study:** Answer questions, track progress in the Question Navigator (`blue` = current, `green` = correct, `red` = incorrect), and click **Evaluate Answers** when done.
+6. **Review & Save:** View your score, Topic Insights, Study Recommendations, and item-by-item explanations. You can **Retry Incorrect Questions** or click **Save as PDF** to export all parsed questions with highlighted answers and explanations.
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Role |
+| :--- | :--- | :--- |
+| **Backend** | Python 3.14, FastAPI, Pydantic v2, Jinja2 | REST API, schema validation, and HTML rendering |
+| **Frontend** | Vanilla HTML5, CSS3, JavaScript | Zero-framework UI, Study workspace, and Print-to-PDF layout |
+| **Document Parsing** | PyMuPDF, `python-docx`, `python-pptx` | Ephemeral `/tmp` extraction, magic-byte checks, scanned-PDF detection |
+| **AI Engine** | Google Gemini Interactions API (`google-genai`) | `gemini-3.5-flash-lite` for fast parallel generation; `gemini-3.8-flash` for short-answer grading |
+| **Security** | `cryptography` (AES-256-GCM), strict CSP, rate limiter | Stateless 4-hour encrypted session tokens (`store=False`, no DB) |
+| **Hosting** | Vercel (Serverless Python) | Zero-config deployment via `main.py` |
+
+---
+
+## Project Structure
 
 ```text
 ARAL/
-├── main.py                  # FastAPI `app` entry point (Vercel zero-config detection)
-├── requirements.txt         # Production dependencies only
-├── requirements-dev.txt     # Local test dependencies (pytest, httpx)
-├── .python-version          # Pinned Python 3.14 runtime (newest Vercel-supported)
-├── .env.example             # Environment variable template
+├── main.py               # FastAPI app entry point & API routes
+├── requirements.txt      # Production dependencies
+├── requirements-dev.txt  # Local test dependencies (pytest, httpx)
+├── .python-version       # Pinned Python 3.14 for Vercel
+├── .env.example          # Environment variable template
 ├── aral/
-│   ├── config.py            # Environment settings & typed domain exceptions
-│   ├── schemas.py           # Pydantic v2 models & answer-stripping helpers
-│   ├── security.py          # zlib + AES-256-GCM stateless expiring session tokens
-│   ├── extractor.py         # /tmp extraction (PyMuPDF, python-docx, python-pptx, TXT/MD)
-│   ├── gemini_service.py    # Google Gemini Interactions API structured JSON generation & grading
-│   ├── evaluator.py         # Objective grading & 6x4 Bloom's Taxonomy analytics
-│   └── exporter.py          # In-memory DOCX and Markdown export builders
+│   ├── config.py         # Settings & domain exceptions
+│   ├── schemas.py        # Pydantic models & answer-stripping helpers
+│   ├── security.py       # AES-256-GCM stateless session tokens
+│   ├── extractor.py      # /tmp file extraction (PDF, DOCX, PPTX, TXT, MD)
+│   ├── gemini_service.py # Document-only Gemini generation & grading
+│   ├── evaluator.py      # Scoring, topic breakdown, & study recommendations
+│   └── exporter.py       # Export helpers
 ├── templates/
-│   └── index.html           # Jinja2 responsive study workspace
+│   └── index.html        # Main single-page workspace
 ├── public/
-│   ├── favicon.svg          # App icon (Edge CDN on Vercel)
-│   ├── css/app.css          # Design system, light/dark themes, 3D flashcard & @media print
-│   └── js/app.js            # Vanilla JS frontend & sessionStorage state
-└── tests/
-    ├── test_security.py
-    ├── test_extractor.py
-    ├── test_evaluator.py
-    └── test_api.py
+│   ├── favicon.svg       # App icon & navbar logo
+│   ├── css/app.css       # Dark-mode styling & print layout
+│   └── js/app.js         # Client state & UI logic
+└── tests/                # Unit & API tests
 ```
 
-### API Endpoints
+---
 
-| Method & Route | Purpose |
-|---|---|
-| `GET /` | Main application interface (`templates/index.html`) |
-| `GET /api/health` | Configuration & health check (no secrets exposed) |
-| `POST /api/extract` | Extract text & detect chapters from uploaded documents (<= 4 MB combined) |
-| `POST /api/generate` | Generate reviewer items via Gemini and seal answers in AES-GCM token |
-| `POST /api/flashcards/reveal` | Decrypt session token & reveal one flashcard answer and explanation |
-| `POST /api/quiz/check-answer` | Practice-mode single objective answer check (`403` in Exam mode) |
-| `POST /api/short-answer/evaluate` | Practice-mode AI rubric evaluation for short-answer / Create tasks |
-| `POST /api/quiz/submit` | Grade objective + batched short-answer/Create responses and compute analytics |
-| `POST /api/export` | Download `.docx` or `.md` reviewer (blocks unreleased Exam answers with `403`) |
-| `POST /api/session/clear` | Clear reviewing session cleanly (`Cache-Control: no-store`) |
+## API Routes
+
+| Route | Purpose |
+| :--- | :--- |
+| `GET /` | Serve the web app (`templates/index.html`) |
+| `GET /api/health` | Server & config health check (no secrets exposed) |
+| `POST /api/extract` | Extract text & detect chapters from uploaded files (`<= 4.0 MB`) |
+| `POST /api/generate` | Generate reviewer items and seal answers in an encrypted token |
+| `POST /api/flashcards/reveal` | Reveal one flashcard answer & explanation |
+| `POST /api/quiz/check-answer` | Check one objective answer in Practice Mode (`403` in Exam Mode) |
+| `POST /api/short-answer/evaluate` | Grade one short-answer response in Practice Mode |
+| `POST /api/quiz/submit` | Grade all answers and compute Topic Insights |
+| `POST /api/quiz/retry-incorrect` | Start a Practice Mode retry session for missed questions |
+| `POST /api/session/clear` | Clear the active session |
 
 ---
 
 ## Local Development Setup
 
 ### 1. Prerequisites
-- Python **3.12–3.15** (`3.14` is pinned in `.python-version` as the newest Vercel-supported runtime)
+- Python **3.12–3.15** (`3.14` recommended)
 - A Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
 
 ### 2. Install Dependencies
-
-Using `uv` (recommended):
-```bash
-uv venv .venv --python 3.14
-# Windows PowerShell:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
-
-uv pip install -r requirements.txt -r requirements-dev.txt
-```
-
-Or using standard `venv` + `pip`:
 ```bash
 python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\activate
+# macOS / Linux:
+source .venv/bin/activate
+
 pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-### 3. Configure Local Environment Variables
-Copy `.env.example` to `.env`:
+### 3. Configure Environment Variables
+Copy `.env.example` to `.env` (never commit `.env`):
 ```bash
 cp .env.example .env
 ```
-
-Generate a strong `SESSION_ENCRYPTION_KEY`:
+Generate a random `SESSION_ENCRYPTION_KEY`:
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
-
-Update `.env` (never commit `.env` to GitHub):
+Set your `.env` values:
 ```env
 GEMINI_API_KEY=your_actual_gemini_api_key
-GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_MODEL=gemini-3.5-flash-lite
 SESSION_ENCRYPTION_KEY=your_generated_random_secret_key
 SESSION_TTL_SECONDS=14400
 ```
 
-### 4. Run Tests & Local Server
+### 4. Run Tests & Start Server
 ```bash
 pytest -v
 uvicorn main:app --reload --port 8000
 ```
-Open `http://localhost:8000`.
+Open `http://127.0.0.1:8000`.
 
 ---
 
-## Vercel Deployment Guide (GitHub Integration)
+## Deploying to Vercel
 
-ARAL uses Vercel's **zero-configuration FastAPI detection** (`app = FastAPI()` in `main.py`, `.python-version` = `3.14`, static assets in `public/`, and templates in `templates/`). No `vercel.json` is needed.
+ARAL uses Vercel's zero-config FastAPI detection (`app = FastAPI()` in `main.py` and `.python-version` = `3.14`).
 
-1. **Create a GitHub repository:** Create a new repository on GitHub (public or private).
-2. **Upload the complete project source code:** Push all project files (`main.py`, `aral/`, `templates/`, `public/`, `requirements.txt`, `.python-version`, `README.md`, etc.) — verify `.env` is ignored and NOT pushed.
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial ARAL Vercel FastAPI release"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
-   ```
-3. **Open the Vercel dashboard:** Log in to [vercel.com/dashboard](https://vercel.com/dashboard).
-4. **Select Add New Project:** Click **Add New...** → **Project**.
-5. **Import the GitHub repository:** Select your ARAL repository from the list and click **Import**.
-6. **Allow Vercel to detect the FastAPI application:** Confirm Framework Preset is detected as **FastAPI** (or leave default root directory `./` without custom build commands).
-7. **Configure Environment Variables in Vercel Project Settings:**
-   Before clicking Deploy (or later under **Settings → Environment Variables** for Production, Preview, and Development), add:
-   - `GEMINI_API_KEY` — Your Google Gemini API key
-   - `GEMINI_MODEL` — `gemini-4-hydrogen`
-   - `SESSION_ENCRYPTION_KEY` — A random string of at least 32 characters (e.g. from `secrets.token_urlsafe(32)`)
-8. **Deploy the application:** Click **Deploy** and wait for the Python 3.14 build to finish.
-9. **Test the public Vercel deployment URL:** Open your `https://<project>.vercel.app` URL, check `/api/health` shows `"gemini_configured": true` and `"session_key_configured": true`, then upload a sample note and complete a review session.
-10. **Verify anonymous access:** Open the public URL in an incognito/private browser window and confirm students can upload materials, generate reviewers, study, and view analytics with **no login or API key prompt**.
+1. Push the repository to GitHub (confirm `.env` is ignored).
+2. Import the repository in [vercel.com/dashboard](https://vercel.com/dashboard).
+3. Add these **Environment Variables** in **Project Settings**:
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL` (`gemini-3.5-flash-lite`)
+   - `SESSION_ENCRYPTION_KEY` (32+ char random string)
+4. Deploy and check `/api/health` to confirm `"gemini_configured": true` and `"session_key_configured": true`.
 
 ---
 
 ## Troubleshooting
 
-- **`Upload exceeds 4.0 MB limit` (HTTP 413):** Vercel Serverless Functions enforce a strict 4.5 MB request body cap. ARAL caps combined uploads at 4.0 MB to stay safely under that ceiling. Split oversized PDFs or upload selected chapters.
-- **`Image-only or scanned PDF` warning:** PyMuPDF extracts embedded text only. If your PDF is scanned photos of pages, run OCR locally (or export text/slides) before uploading.
-- **`GEMINI_API_KEY` or `SESSION_ENCRYPTION_KEY` error (HTTP 503):** Ensure all three environment variables (`GEMINI_API_KEY`, `GEMINI_MODEL`, `SESSION_ENCRYPTION_KEY`) are set in Vercel **Project Settings → Environment Variables**, and **redeploy** after adding/editing variables so new serverless instances pick them up.
-- **`Session expired or invalid` (HTTP 401):** Session tokens are stateless AES-256-GCM encrypted tokens expiring after 4 hours (`SESSION_TTL_SECONDS=14400`), or invalidated if `SESSION_ENCRYPTION_KEY` changed between deployments. Click **Generate Reviewer** again to start a fresh session.
-- **Gemini model or quota error (HTTP 502):** Verify `GEMINI_MODEL` is set to a valid current model such as `gemini-4-hydrogen` and check quota usage in Google AI Studio.
-- **Serverless execution timeout on Vercel Hobby:** For large 30-question Mixed exams with short-answer/Create tasks, reduce question count (e.g., 10–15 items) or trim extracted chapters if running near free Hobby function duration limits.
+- **`Upload exceeds 4.0 MB limit` (HTTP 413):** Vercel limits request bodies to 4.5 MB, so ARAL caps combined uploads at 4.0 MB. Split large PDFs or upload selected chapters.
+- **`Image-only or scanned PDF` error:** PyMuPDF reads embedded text only. Run OCR on scanned PDFs before uploading.
+- **`Session expired or invalid` (HTTP 401):** Encrypted session tokens expire after 4 hours (`SESSION_TTL_SECONDS=14400`). Generate a new reviewer to start a fresh session.
+- **Configuration error (HTTP 503):** Verify `GEMINI_API_KEY`, `GEMINI_MODEL`, and `SESSION_ENCRYPTION_KEY` are set in Vercel Environment Variables, then redeploy.
