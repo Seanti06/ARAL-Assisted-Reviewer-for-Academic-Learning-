@@ -492,12 +492,12 @@ def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = Fa
 
 
 def _split_source_chunks(text: str, *, max_total_chars: int = 65_000) -> list[str]:
-    """Split study material into non-overlapping paragraph-aligned chunks (2 for <=18k, 3 for >18k)."""
+    """Split study material into 2 non-overlapping halves so parallel calls hit 35+ items without 3-way 429 bursts."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
     if n < 800:
         return [trimmed]
-    num_chunks = 2 if n <= 18_000 else 3
+    num_chunks = 2
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
