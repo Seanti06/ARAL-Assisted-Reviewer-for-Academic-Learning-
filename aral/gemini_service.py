@@ -192,10 +192,13 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
         raise ConfigError(
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
-    # Disable the SDK's 5-attempt retry backoff (which can turn one slow call into 140s+).
+    # Allow 1 short retry (~1.5-3s) for brief rate-limit spikes without the SDK's 5-attempt 140s backoff.
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options={"timeout": 24000, "retry_options": {"attempts": 1}},
+        http_options={
+            "timeout": 24000,
+            "retry_options": {"attempts": 2, "initial_delay": 1.5, "max_delay": 3.0},
+        },
     )
 
 
@@ -478,13 +481,24 @@ def _normalize_generated_item(
         return None
 
 
+def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = False) -> GeminiServiceError:
+    if isinstance(exc, GeminiServiceError):
+        return exc
+    msg = str(exc or "").lower()
+    if any(tok in msg for tok in ("429", "quota", "rate limit", "resource_exhausted")):
+        return GeminiServiceError("The AI service is busy right now. Wait ~30 seconds and click Retry.")
+    if timed_out or "timeout" in msg or "timed out" in msg:
+        return GeminiServiceError("This document took longer than expected. Click Retry or select fewer chapters.")
+    return GeminiServiceError("AI service is temporarily unavailable. Please try again.")
+
+
 def _split_source_chunks(text: str, *, max_total_chars: int = 60_000) -> list[str]:
-    """Split long study material into 2-3 clean paragraph-aligned chunks for parallel generation."""
+    """Split long study material into at most 2 clean chunks to limit API rate-limit bursts."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
-    if n <= 12_000:
+    if n <= 22_000:
         return [trimmed]
-    num_chunks = 2 if n <= 30_000 else 3
+    num_chunks = 2
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
@@ -530,15 +544,15 @@ def generate_reviewer(
     deadline = time.monotonic() + 28.0
     gen_model = _PRIMARY_MODEL
 
-    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
+    use_parallel = request.auto_count and client is None and len(request.source_text) > 22_000
     chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
 
     def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
         if total_chunks == 1:
             chunk_req = request
         else:
-            # Target ~15-20 items per chunk so parallel generation finishes under ~20s while exceeding 35 items.
-            per_chunk_target = 20 if total_chunks == 2 else 15
+            # Target ~20 items per chunk (2 chunks = ~40 items) in ~12-22s while limiting RPM bursts.
+            per_chunk_target = 20
             chunk_req = request.model_copy(
                 update={"source_text": chunk_text, "question_count": per_chunk_target, "auto_count": False}
             )
@@ -553,6 +567,8 @@ def generate_reviewer(
         return _parse_json_output(interaction)
 
     chunk_outputs: list[dict[str, Any]] = []
+    last_chunk_exc: Exception | None = None
+    any_timed_out = False
     try:
         if len(chunks) == 1:
             chunk_outputs.append(_call_chunk(chunks[0], 0, 1))
@@ -563,9 +579,10 @@ def generate_reviewer(
                     pool.submit(_call_chunk, ch, idx, len(chunks))
                     for idx, ch in enumerate(chunks)
                 ]
-                done, _pending = concurrent.futures.wait(
+                done, pending = concurrent.futures.wait(
                     futures, timeout=max(6.0, deadline - time.monotonic())
                 )
+                any_timed_out = bool(pending)
                 for fut in futures:
                     if fut not in done:
                         continue
@@ -574,17 +591,18 @@ def generate_reviewer(
                     except ConfigError:
                         raise
                     except Exception as exc:
+                        last_chunk_exc = exc
                         print(f"[ARAL chunk failed] err={exc}")
             finally:
-                # Don't block on hung background threads once the 26s budget expires.
+                # Don't block on hung background threads once the 28s budget expires.
                 pool.shutdown(wait=False, cancel_futures=True)
             if not chunk_outputs:
-                raise GeminiServiceError("AI service is temporarily unavailable. Please try again.")
+                raise _friendly_gemini_error(last_chunk_exc, timed_out=any_timed_out)
     except (ConfigError, GeminiServiceError):
         raise
     except Exception as exc:
         print(f"[ARAL generation error] {exc}")
-        raise GeminiServiceError("AI service is temporarily unavailable. Please try again.") from exc
+        raise _friendly_gemini_error(exc) from exc
 
     chapters: list[ChapterSummary] = []
     seen_chapters: set[str] = set()
