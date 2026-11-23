@@ -6,6 +6,7 @@ import concurrent.futures
 import json
 import random
 import re
+import time
 from typing import Any
 
 from google import genai
@@ -206,6 +207,10 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
     return genai.Client(api_key=settings.gemini_api_key)
 
 
+def _thinking_level_for(model_name: str) -> str:
+    return "minimal" if "flash-lite" in model_name else "low"
+
+
 def _create_interaction_with_fallback(
     genai_client: Any,
     primary_model: str,
@@ -213,6 +218,7 @@ def _create_interaction_with_fallback(
     system_instruction: str,
     input_text: str,
     schema: dict[str, Any],
+    timeout_seconds: float | None = None,
 ) -> Any:
     """Call Interactions API with fast primary routing and automatic Flash-Lite fallback."""
     resolved_primary = _PRIMARY_MODEL if primary_model in ("", "gemini-4-hydrogen") else primary_model
@@ -223,7 +229,9 @@ def _create_interaction_with_fallback(
     last_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        req_timeout = 15.0 if has_fallback else 45.0
+        default_timeout = 12.0 if has_fallback else 22.0
+        req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
+        req_timeout = max(5.0, req_timeout)
         try:
             return genai_client.interactions.create(
                 model=model_name,
@@ -236,7 +244,7 @@ def _create_interaction_with_fallback(
                     "schema": schema,
                 },
                 generation_config={
-                    "thinking_level": "low",
+                    "thinking_level": _thinking_level_for(model_name),
                     "max_output_tokens": 32768,
                 },
                 timeout=req_timeout,
@@ -481,12 +489,17 @@ def _normalize_generated_item(
 
 
 def _split_source_chunks(text: str, *, max_total_chars: int = 80_000) -> list[str]:
-    """Split long study material into 2-3 clean paragraph-aligned chunks for parallel generation."""
+    """Split long study material into 2-4 clean paragraph-aligned chunks for parallel generation."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
-    if n <= 12_000:
+    if n <= 10_000:
         return [trimmed]
-    num_chunks = 2 if n <= 30_000 else 3
+    if n <= 24_000:
+        num_chunks = 2
+    elif n <= 45_000:
+        num_chunks = 3
+    else:
+        num_chunks = 4
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
@@ -529,24 +542,28 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
+    # Keep total generation within a ~26s budget so even big docs finish well under 30s.
+    deadline = time.monotonic() + 26.0
+    gen_model = _PRIMARY_MODEL
 
-    use_parallel = request.auto_count and client is None and len(request.source_text) > 12_000
+    use_parallel = request.auto_count and client is None and len(request.source_text) > 10_000
     chunks = _split_source_chunks(request.source_text) if use_parallel else [request.source_text[:60_000]]
 
     def _call_chunk(chunk_text: str, chunk_idx: int, total_chunks: int) -> dict[str, Any]:
         if total_chunks == 1:
             chunk_req = request
         else:
-            per_chunk_target = max(25, (max(35, request.question_count) + total_chunks - 1) // total_chunks)
+            per_chunk_target = max(18, (max(36, request.question_count) + total_chunks - 1) // total_chunks)
             chunk_req = request.model_copy(
                 update={"source_text": chunk_text, "question_count": per_chunk_target}
             )
         interaction = _create_interaction_with_fallback(
             genai_client,
-            settings.gemini_model,
+            gen_model,
             system_instruction=_GENERATION_SYSTEM_PROMPT,
             input_text=_build_generation_prompt(chunk_req),
             schema=REVIEWER_SCHEMA,
+            timeout_seconds=max(6.0, deadline - time.monotonic()),
         )
         return _parse_json_output(interaction)
 
@@ -623,8 +640,8 @@ def generate_reviewer(
     for data in chunk_outputs:
         _add_unique_items(data.get("items") or [])
 
-    # If auto_count is enabled and total is still below 35, run one fast non-redundant top-up pass.
-    if request.auto_count and len(items) < 35 and client is None:
+    # If auto_count is enabled, below 35, and time budget remains, run one fast top-up pass.
+    if request.auto_count and len(items) < 35 and client is None and (deadline - time.monotonic()) >= 6.0:
         needed = 35 - len(items)
         existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:60])
         followup_prompt = (
@@ -632,15 +649,16 @@ def generate_reviewer(
             f"from uncovered exam questions or handout/lecture notes in <study_material> so the total reaches at least 35 items (exceed 35 if more concepts remain).\n"
             f"Preserve any uncovered exam questions and their exact selections verbatim. Do NOT repeat, rephrase, or invent duplicates of any already-generated questions:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
-            f"<study_material>\n{request.source_text[:60_000]}\n</study_material>"
+            f"<study_material>\n{request.source_text[:30_000]}\n</study_material>"
         )
         try:
             extra_interaction = _create_interaction_with_fallback(
                 genai_client,
-                settings.gemini_model,
+                gen_model,
                 system_instruction=_GENERATION_SYSTEM_PROMPT,
                 input_text=followup_prompt,
                 schema=REVIEWER_SCHEMA,
+                timeout_seconds=max(5.0, deadline - time.monotonic()),
             )
             extra_data = _parse_json_output(extra_interaction)
             _add_unique_items(extra_data.get("items") or [])
@@ -655,7 +673,13 @@ def generate_reviewer(
     if request.randomize_order and len(items) > 1:
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
-    items = _rebalance_biased_mcqs(items, genai_client, settings.gemini_model)
+    if client is None and (deadline - time.monotonic()) >= 5.0:
+        items = _rebalance_biased_mcqs(
+            items,
+            genai_client,
+            gen_model,
+            timeout_seconds=min(8.0, deadline - time.monotonic()),
+        )
 
     raw_title = next(
         (str(d.get("title") or "").strip() for d in chunk_outputs if str(d.get("title") or "").strip()),
@@ -680,9 +704,13 @@ def _is_mcq_length_biased(item: SecretReviewerItem) -> bool:
 
 
 def _rebalance_biased_mcqs(
-    items: list[SecretReviewerItem], genai_client: Any, model_name: str
+    items: list[SecretReviewerItem],
+    genai_client: Any,
+    model_name: str,
+    *,
+    timeout_seconds: float = 8.0,
 ) -> list[SecretReviewerItem]:
-    flagged = [it for it in items if _is_mcq_length_biased(it)][:40]
+    flagged = [it for it in items if _is_mcq_length_biased(it)][:15]
     if not flagged:
         return items
     payload = [
@@ -708,6 +736,7 @@ def _rebalance_biased_mcqs(
             system_instruction="You balance multiple-choice option lengths and distractor plausibility.",
             input_text=prompt,
             schema=_MCQ_REBALANCE_SCHEMA,
+            timeout_seconds=timeout_seconds,
         )
         data = _parse_json_output(interaction)
         by_id = {

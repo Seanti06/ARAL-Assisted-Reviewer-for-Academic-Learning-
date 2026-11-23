@@ -2869,8 +2869,13 @@ h3 {
 .modal-actions,
 .confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.6rem;
+}
+
+.gen-error-panel .confirm-actions {
+  justify-content: flex-start;
 }
 
 .toast-region {
