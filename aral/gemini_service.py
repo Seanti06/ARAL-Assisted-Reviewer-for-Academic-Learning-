@@ -162,7 +162,7 @@ CRITICAL RULES:
    - `flashcard`: `options` = [], `prompt` is a clear active-recall front prompt/question, `correct_answer` is a crisp back-of-card answer, `key_takeaway` is a memorable 1-line summary.
    - `short_answer` or `create_task`: `options` = [], `rubric_criteria` has 3-4 gradable criteria, `model_answer` is a complete exemplar answer, `correct_answer` is a concise summary of the expected answer.
 6. Provide a clear, educational `explanation` for every single item so students learn from both right and wrong attempts.
-7. TITLE: Set `title` to the clean academic subject or handout title parsed from <study_material>. Disregard and omit any trademarks, brand names, publisher/school names, or trademark/copyright symbols (™, ®, ©)."""
+7. TITLE: Set `title` to the full overarching subject, course title, or main handout title from the top of <study_material> (not just a single subtopic or shortened 2-word heading when multiple topics exist). Disregard and omit any trademarks, brand names, publisher/school names, or trademark/copyright symbols (™, ®, ©)."""
 
 _EVALUATION_SYSTEM_PROMPT = """You are ARAL's fair, constructive academic grader.
 Evaluate each student response strictly against the item's prompt, target cognitive level, rubric criteria, correct answer, and the uploaded source material excerpt inside <reference_excerpt>. Never search the internet or use external facts beyond the uploaded material.
