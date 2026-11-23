@@ -1441,11 +1441,17 @@
           <span class="tabular-nums">${s.accuracy_percent.toFixed(0)}%</span>
         </div>
         <div class="bar-track">
-          <div class="bar-fill ${barClass(s.accuracy_percent)}" style="width: ${Math.max(4, s.accuracy_percent)}%;"></div>
+          <div class="bar-fill" data-pct="${s.accuracy_percent}"></div>
         </div>
       </div>`
       )
       .join("");
+
+    // Set width via DOM property so strict CSP (no inline style attributes) never blocks bar widths.
+    el.querySelectorAll(".bar-fill").forEach((bar) => {
+      const pct = Number(bar.dataset.pct || 0);
+      bar.style.width = pct > 0 ? `${Math.max(4, pct)}%` : "0%";
+    });
   }
 
   function renderResultsView() {
@@ -1583,8 +1589,8 @@
             <span class="badge">${escapeHtml(TYPE_LABELS[item.item_type] || item.item_type)}</span>
             <span class="badge">${escapeHtml(item.chapter)} · ${escapeHtml(item.topic)}</span>
           </div>
-          <span class="verdict-pill is-${escapeHtml(item.verdict)} tabular-nums">
-            ${escapeHtml(item.verdict.toUpperCase())} · ${item.score_percent.toFixed(0)}%
+          <span class="verdict-pill is-${escapeHtml(item.verdict)}">
+            ${escapeHtml(item.verdict.toUpperCase())}
           </span>
         </div>
         <p class="review-prompt">${escapeHtml(item.prompt)}</p>
@@ -1624,9 +1630,8 @@
       state.elapsedSeconds = 0;
       state.startedAtMs = Date.now();
       state.results = null;
-      state.originalResults = null;
-      state.isRetrySession = false;
       state.analytics = null;
+      saveState();
       goToStep("study");
       showToast(`Retrying ${missedIds.length} missed question${missedIds.length === 1 ? "" : "s"} in Practice Mode`, "success");
     } catch (err) {

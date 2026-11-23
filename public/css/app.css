@@ -2303,13 +2303,12 @@ h3 {
   display: grid;
   grid-template-columns: 1fr 270px;
   gap: 1.25rem;
-  align-items: stretch;
+  align-items: start;
 }
 
 .question-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
   margin-top: 0;
 }
 
@@ -2462,7 +2461,7 @@ h3 {
 .feedback-box p { margin: 0.35rem 0; }
 
 .question-footer {
-  margin-top: auto;
+  margin-top: 1.25rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--border);
   display: flex;
