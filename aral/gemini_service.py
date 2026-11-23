@@ -134,6 +134,25 @@ EVALUATION_SCHEMA: dict[str, Any] = {
     "required": ["evaluations"],
 }
 
+_MCQ_REBALANCE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "rebalanced": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "correct_option_index": {"type": "integer"},
+                },
+                "required": ["id", "options", "correct_option_index"],
+            },
+        }
+    },
+    "required": ["rebalanced"],
+}
+
 _GENERATION_SYSTEM_PROMPT = """You are ARAL, an expert academic assessment designer grounded in the Revised Bloom's Taxonomy (Anderson & Krathwohl, 2001).
 
 CRITICAL RULES:
@@ -333,12 +352,21 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         else f"Generate exactly {req.question_count} reviewer items."
     )
 
+    difficulty_label = "normal" if req.difficulty in ("medium", "mixed") else req.difficulty
+    mcq_balance_rule = (
+        "\nMCQ OPTION PARITY (CRITICAL): Across Easy, Normal, and Hard, every multiple_choice item MUST have 4 options "
+        "within ±3 words of each other, written in the same tone using plausible concepts from <study_material>. "
+        "NEVER make the correct choice noticeably longer or more detailed than the 3 distractors, and vary correct_option_index evenly across 0, 1, 2, 3."
+        if req.method in ("multiple_choice", "mixed")
+        else ""
+    )
+
     material = req.source_text[:60_000]
     return (
         f"{count_instruction}\n"
         f"Primary Reviewing Method: {req.method} — {method_rules[req.method]}\n"
         f"{create_note}\n"
-        f"Difficulty: {req.difficulty}.\n"
+        f"Difficulty: {difficulty_label}.{mcq_balance_rule}\n"
         f"Allowed Bloom Cognitive Levels: {', '.join(target_blooms)}.\n"
         f"{dist_line}"
         f"Allowed Knowledge Dimensions: {', '.join(req.knowledge_dimensions)}.\n"
@@ -627,6 +655,7 @@ def generate_reviewer(
     if request.randomize_order and len(items) > 1:
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
+    items = _rebalance_biased_mcqs(items, genai_client, settings.gemini_model)
 
     raw_title = next(
         (str(d.get("title") or "").strip() for d in chunk_outputs if str(d.get("title") or "").strip()),
@@ -635,6 +664,76 @@ def generate_reviewer(
     title = re.sub(r"(?:[™®©]|\((?:TM|R|C)\))", "", raw_title, flags=re.IGNORECASE).strip()
     title = re.sub(r"\s{2,}", " ", title) or "Study Reviewer"
     return title, chapters, items
+
+
+def _is_mcq_length_biased(item: SecretReviewerItem) -> bool:
+    if item.item_type != "multiple_choice" or len(item.options) != 4 or item.correct_option_index is None:
+        return False
+    c_idx = item.correct_option_index
+    if not (0 <= c_idx < 4):
+        return False
+    c_opt = item.options[c_idx]
+    distractors = [o for i, o in enumerate(item.options) if i != c_idx]
+    avg_d_chars = sum(len(d) for d in distractors) / 3.0
+    max_d_words = max(len(d.split()) for d in distractors)
+    return len(c_opt) > avg_d_chars + 22 or len(c_opt.split()) > max(4, int(max_d_words * 1.4))
+
+
+def _rebalance_biased_mcqs(
+    items: list[SecretReviewerItem], genai_client: Any, model_name: str
+) -> list[SecretReviewerItem]:
+    flagged = [it for it in items if _is_mcq_length_biased(it)][:40]
+    if not flagged:
+        return items
+    payload = [
+        {
+            "id": it.id,
+            "prompt": it.prompt,
+            "options": it.options,
+            "correct_option_index": it.correct_option_index,
+        }
+        for it in flagged
+    ]
+    prompt = (
+        "These multiple-choice items have a correct option that is noticeably longer than its distractors. "
+        "For each item, rewrite the 3 distractors (and optionally tighten the correct option without changing its meaning) "
+        "so all 4 options have nearly identical word count (±2 words), realistic academic phrasing, and no obvious giveaway. "
+        "Keep the same correct answer meaning and return valid `options` (4 strings) and `correct_option_index` (0-3).\n"
+        f"{json.dumps(payload, ensure_ascii=False)}"
+    )
+    try:
+        interaction = _create_interaction_with_fallback(
+            genai_client,
+            model_name,
+            system_instruction="You balance multiple-choice option lengths and distractor plausibility.",
+            input_text=prompt,
+            schema=_MCQ_REBALANCE_SCHEMA,
+        )
+        data = _parse_json_output(interaction)
+        by_id = {
+            str(entry.get("id")): entry
+            for entry in (data.get("rebalanced") or [])
+            if isinstance(entry, dict)
+        }
+        updated: list[SecretReviewerItem] = []
+        for it in items:
+            patch = by_id.get(it.id)
+            if patch:
+                opts = [str(o).strip() for o in (patch.get("options") or []) if str(o).strip()]
+                idx = patch.get("correct_option_index")
+                if len(opts) == 4 and isinstance(idx, int) and 0 <= idx <= 3:
+                    it = it.model_copy(
+                        update={
+                            "options": opts,
+                            "correct_option_index": idx,
+                            "correct_answer": opts[idx],
+                        }
+                    )
+            updated.append(it)
+        return updated
+    except Exception as exc:
+        print(f"[ARAL mcq rebalance skipped] err={exc}")
+        return items
 
 
 def evaluate_short_answers(
