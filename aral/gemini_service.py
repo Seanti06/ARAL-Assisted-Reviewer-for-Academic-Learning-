@@ -192,10 +192,10 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
         raise ConfigError(
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
-    # Allow up to 24s per HTTP call with 1 attempt so 14-item chunks finish without multi-minute retries.
+    # Give both 18-item chunks up to 26s in 1 attempt so neither gets killed at 22s.
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options={"timeout": 24000, "retry_options": {"attempts": 1}},
+        http_options={"timeout": 26000, "retry_options": {"attempts": 1}},
     )
 
 
@@ -222,7 +222,7 @@ def _create_interaction_with_fallback(
     rate_limit_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        default_timeout = 22.0 if has_fallback else 12.0
+        default_timeout = 25.0 if has_fallback else 12.0
         req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
         req_timeout = max(5.0, req_timeout)
         try:
@@ -581,7 +581,7 @@ def generate_reviewer(
         ]
     else:
         parts = _split_source_chunks(request.source_text)
-        per_chunk_target = 36 if len(parts) == 1 else 19
+        per_chunk_target = 36 if len(parts) == 1 else 18
         chunk_specs = [(p, per_chunk_target, "") for p in parts]
 
     def _call_chunk(spec: tuple[str, int, str], chunk_idx: int = 0) -> dict[str, Any]:
