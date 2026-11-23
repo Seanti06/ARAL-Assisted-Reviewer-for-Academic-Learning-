@@ -56,7 +56,11 @@ REVIEWER_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "item_type": {"type": "string", "enum": _ITEM_TYPE_ENUM},
                     "prompt": {"type": "string"},
-                    "options": {"type": "array", "items": {"type": "string"}},
+                    "options": {
+                        "type": "array",
+                        "description": "4 options of balanced length (within 2-3 words of each other); never make the correct choice the longest.",
+                        "items": {"type": "string"},
+                    },
                     "correct_option_index": {"type": "integer"},
                     "correct_answer": {"type": "string"},
                     "acceptable_answers": {"type": "array", "items": {"type": "string"}},
@@ -144,7 +148,11 @@ _MCQ_REBALANCE_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "id": {"type": "string"},
-                    "options": {"type": "array", "items": {"type": "string"}},
+                    "options": {
+                        "type": "array",
+                        "description": "4 options of balanced length (within 2-3 words of each other); never make the correct choice the longest.",
+                        "items": {"type": "string"},
+                    },
                     "correct_option_index": {"type": "integer"},
                 },
                 "required": ["id", "options", "correct_option_index"],
@@ -208,7 +216,7 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
 
 
 def _thinking_level_for(model_name: str) -> str:
-    return "minimal" if "flash-lite" in model_name else "low"
+    return "low"
 
 
 def _create_interaction_with_fallback(
@@ -229,7 +237,7 @@ def _create_interaction_with_fallback(
     last_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        default_timeout = 12.0 if has_fallback else 22.0
+        default_timeout = 12.0 if has_fallback else 24.0
         req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
         req_timeout = max(5.0, req_timeout)
         try:
@@ -488,18 +496,13 @@ def _normalize_generated_item(
         return None
 
 
-def _split_source_chunks(text: str, *, max_total_chars: int = 80_000) -> list[str]:
-    """Split long study material into 2-4 clean paragraph-aligned chunks for parallel generation."""
+def _split_source_chunks(text: str, *, max_total_chars: int = 60_000) -> list[str]:
+    """Split long study material into 2-3 clean paragraph-aligned chunks for parallel generation."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
-    if n <= 10_000:
+    if n <= 12_000:
         return [trimmed]
-    if n <= 24_000:
-        num_chunks = 2
-    elif n <= 45_000:
-        num_chunks = 3
-    else:
-        num_chunks = 4
+    num_chunks = 2 if n <= 30_000 else 3
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
@@ -572,18 +575,27 @@ def generate_reviewer(
         if len(chunks) == 1:
             chunk_outputs.append(_call_chunk(chunks[0], 0, 1))
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(chunks)) as pool:
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(chunks))
+            try:
                 futures = [
                     pool.submit(_call_chunk, ch, idx, len(chunks))
                     for idx, ch in enumerate(chunks)
                 ]
+                done, _pending = concurrent.futures.wait(
+                    futures, timeout=max(6.0, deadline - time.monotonic())
+                )
                 for fut in futures:
+                    if fut not in done:
+                        continue
                     try:
                         chunk_outputs.append(fut.result())
                     except ConfigError:
                         raise
                     except Exception as exc:
                         print(f"[ARAL chunk failed] err={exc}")
+            finally:
+                # Don't block on hung background threads once the 26s budget expires.
+                pool.shutdown(wait=False, cancel_futures=True)
             if not chunk_outputs:
                 raise GeminiServiceError("AI service is temporarily unavailable. Please try again.")
     except (ConfigError, GeminiServiceError):
@@ -673,12 +685,12 @@ def generate_reviewer(
     if request.randomize_order and len(items) > 1:
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
-    if client is None and (deadline - time.monotonic()) >= 5.0:
+    if client is None and (deadline - time.monotonic()) >= 10.0:
         items = _rebalance_biased_mcqs(
             items,
             genai_client,
             gen_model,
-            timeout_seconds=min(8.0, deadline - time.monotonic()),
+            timeout_seconds=min(6.0, deadline - time.monotonic()),
         )
 
     raw_title = next(

@@ -226,9 +226,9 @@
     const onResuming = typeof options.onResuming === "function" ? options.onResuming : null;
     const maxAttempts = retryOnDrop ? 2 : 1;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const controller = new AbortController();
-      const timeoutMs = options.timeoutMs || 115000;
+      const timeoutMs = options.timeoutMs || 65000;
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       let response;
       try {
@@ -236,20 +236,19 @@
         delete fetchOpts.timeoutMs;
         delete fetchOpts.retryOnDrop;
         delete fetchOpts.onResuming;
-        response = await withActiveLock(() => fetch(url, fetchOpts));
+        response = await fetch(url, fetchOpts);
       } catch (err) {
         clearTimeout(timeoutId);
-        const tabWasHidden = document.visibilityState === "hidden";
-        if (attempt < maxAttempts && (isTransientNetworkDrop(err) || (err && err.name === "AbortError" && tabWasHidden))) {
-          await waitForVisibleTab();
+        if (attempt < maxAttempts && (isTransientNetworkDrop(err) || (err && err.name === "AbortError"))) {
           if (onResuming) onResuming();
+          await new Promise((resolve) => setTimeout(resolve, 900));
           continue;
         }
         if (err && err.name === "AbortError") {
           throw new Error("The request timed out. Please try again.");
         }
         if (isTransientNetworkDrop(err)) {
-          throw new Error("Connection was interrupted while switching tabs. Please click Retry.");
+          throw new Error("Network connection dropped. Please click Retry.");
         }
         throw err;
       }
@@ -537,10 +536,9 @@
     }
 
     $("extract-btn").disabled = !hasFiles || overLimit;
+    $("view-extract-modal-btn").classList.toggle("hidden", !state.extracted);
 
     if (state.extracted) {
-      $("extract-empty-hint").classList.add("hidden");
-      $("extract-result-body").classList.remove("hidden");
       $("extract-words").textContent = state.extracted.total_words.toLocaleString();
       $("extract-chapter-count").textContent = String(state.extracted.chapters.length);
 
@@ -568,10 +566,16 @@
       const preview = state.extracted.combined_text.slice(0, 900);
       $("extract-text-preview").textContent =
         state.extracted.combined_text.length > 900 ? `${preview}...` : preview;
-    } else {
-      $("extract-empty-hint").classList.remove("hidden");
-      $("extract-result-body").classList.add("hidden");
     }
+  }
+
+  function openExtractModal() {
+    if (!state.extracted) return;
+    $("extract-modal").classList.remove("hidden");
+  }
+
+  function closeExtractModal() {
+    $("extract-modal").classList.add("hidden");
   }
 
   async function handleExtract() {
@@ -592,6 +596,7 @@
       state.focusChapters = [];
       saveState();
       renderUploadView();
+      openExtractModal();
       showToast("Documents extracted and validated!", "success");
       if (data.warnings && data.warnings.length > 0) {
         showAlert(data.warnings[0], "warning");
@@ -644,7 +649,16 @@
     });
 
     $("extract-btn").addEventListener("click", handleExtract);
-    $("proceed-configure-btn").addEventListener("click", () => goToStep("configure"));
+    $("view-extract-modal-btn").addEventListener("click", openExtractModal);
+    $("extract-modal-close").addEventListener("click", closeExtractModal);
+    $("extract-modal-back").addEventListener("click", closeExtractModal);
+    $("extract-modal").addEventListener("click", (e) => {
+      if (e.target === $("extract-modal")) closeExtractModal();
+    });
+    $("proceed-configure-btn").addEventListener("click", () => {
+      closeExtractModal();
+      goToStep("configure");
+    });
   }
 
   // --- Step 3: Configure Reviewer ---
@@ -708,14 +722,13 @@
     setGenerationStageState(3, false);
 
     if (genStageTimer) clearInterval(genStageTimer);
-    let visualStage = 3;
+    const genStartMs = Date.now();
     genStageTimer = setInterval(() => {
-      if (visualStage < 5) {
-        visualStage += 1;
-        setGenerationStageState(visualStage, false);
-        $("gen-progress-bar").style.width = `${35 + visualStage * 10}%`;
-      }
-    }, 2800);
+      const elapsedSec = (Date.now() - genStartMs) / 1000;
+      const visualStage = elapsedSec < 4 ? 3 : elapsedSec < 10 ? 4 : 5;
+      setGenerationStageState(visualStage, false);
+      $("gen-progress-bar").style.width = `${Math.min(92, Math.round(40 + elapsedSec * 2.2))}%`;
+    }, 1000);
 
     try {
       const data = await apiJson("/api/generate", {
@@ -1360,6 +1373,10 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("extract-modal").classList.contains("hidden")) {
+        closeExtractModal();
+        return;
+      }
       if (e.key === "Escape" && !$("confirm-modal").classList.contains("hidden")) {
         closeModal();
         return;

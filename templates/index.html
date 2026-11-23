@@ -404,54 +404,13 @@
               <div class="action-bar-left">
                 <button type="button" id="add-more-files-btn" class="btn btn-outline btn-sm hidden">Add More Files</button>
                 <button type="button" id="remove-all-files-btn" class="btn btn-ghost btn-sm hidden">Remove All</button>
+                <button type="button" id="view-extract-modal-btn" class="btn btn-outline btn-sm hidden">View Analysis</button>
               </div>
               <button type="button" id="extract-btn" class="btn btn-primary" disabled>
                 Extract Study Content
               </button>
             </div>
           </div>
-
-          <aside class="surface-panel" id="extract-summary-panel" aria-live="polite">
-            <h2>Document Analysis</h2>
-            <div id="extract-empty-hint" class="empty-state">
-              <p>Upload and extract your files to validate readability, inspect word counts, and detect chapters before customizing.</p>
-            </div>
-            <div id="extract-result-body" class="hidden">
-              <div class="upload-confirmed-banner">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-                <span>Document is ready to generate reviewer</span>
-              </div>
-
-              <div class="stat-strip">
-                <div class="stat-box">
-                  <span class="stat-label">Extracted Words</span>
-                  <strong class="stat-val tabular-nums" id="extract-words">0</strong>
-                </div>
-                <div class="stat-box">
-                  <span class="stat-label">Detected Chapters</span>
-                  <strong class="stat-val tabular-nums" id="extract-chapter-count">0</strong>
-                </div>
-              </div>
-
-              <div id="extract-warnings" class="warning-list hidden"></div>
-
-              <div id="extract-chapters-wrap" class="chapters-preview hidden">
-                <h3>Detected Sections</h3>
-                <div id="extract-chapters-chips" class="chip-group"></div>
-              </div>
-
-              <div class="preview-snippet">
-                <h3>Content Preview</h3>
-                <p id="extract-text-preview"></p>
-              </div>
-
-              <div class="panel-actions">
-                <button type="button" id="proceed-configure-btn" class="btn btn-primary">
-                  Continue to Customize
-                </button>
-              </div>
-            </div>
-          </aside>
         </div>
       </div>
     </section>
@@ -823,6 +782,51 @@
       <div class="modal-actions">
         <button type="button" id="confirm-modal-cancel" class="btn btn-outline">Cancel</button>
         <button type="button" id="confirm-modal-ok" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document Analysis Pop-Up Modal -->
+  <div id="extract-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="extract-modal-title">
+    <div class="modal-dialog modal-lg surface-panel">
+      <div class="modal-head">
+        <h2 id="extract-modal-title">Document Analysis</h2>
+        <button type="button" id="extract-modal-close" class="btn-icon-only" aria-label="Close document analysis">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="extract-result-body">
+        <div class="upload-confirmed-banner">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Document is ready to generate reviewer</span>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <span class="stat-label">Extracted Words</span>
+            <strong class="stat-val tabular-nums" id="extract-words">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Detected Chapters</span>
+            <strong class="stat-val tabular-nums" id="extract-chapter-count">0</strong>
+          </div>
+        </div>
+
+        <div id="extract-warnings" class="warning-list hidden"></div>
+
+        <div id="extract-chapters-wrap" class="chapters-preview hidden">
+          <h3>Detected Sections</h3>
+          <div id="extract-chapters-chips" class="chip-group"></div>
+        </div>
+
+        <div class="preview-snippet">
+          <h3>Content Preview</h3>
+          <p id="extract-text-preview"></p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="extract-modal-back" class="btn btn-outline">Add More Files</button>
+        <button type="button" id="proceed-configure-btn" class="btn btn-primary">Continue to Customize</button>
       </div>
     </div>
   </div>
