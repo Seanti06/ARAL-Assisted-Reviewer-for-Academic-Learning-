@@ -192,15 +192,15 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
         raise ConfigError(
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
-    # Cap each HTTP attempt at 22s with 1 attempt so primary finishes cleanly without multi-minute retries.
+    # Allow up to 26s per HTTP call with 1 attempt so primary finishes cleanly inside the 28s budget.
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options={"timeout": 22000, "retry_options": {"attempts": 1}},
+        http_options={"timeout": 26000, "retry_options": {"attempts": 1}},
     )
 
 
 def _thinking_level_for(model_name: str) -> str:
-    return "low"
+    return "minimal" if "3.6-flash" in model_name else "low"
 
 
 def _create_interaction_with_fallback(
@@ -222,7 +222,7 @@ def _create_interaction_with_fallback(
     rate_limit_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         has_fallback = idx < len(candidates) - 1
-        default_timeout = 21.0 if has_fallback else 12.0
+        default_timeout = 24.0 if has_fallback else 12.0
         req_timeout = min(default_timeout, timeout_seconds) if timeout_seconds is not None else default_timeout
         req_timeout = max(5.0, req_timeout)
         try:
@@ -491,16 +491,17 @@ def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = Fa
     return GeminiServiceError("AI service is temporarily unavailable. Please try again.")
 
 
-def _split_source_chunks(text: str, *, max_total_chars: int = 60_000) -> list[str]:
-    """Split long study material into 2-3 chunks (~14-18 items each) so parallel calls finish fast."""
+def _split_source_chunks(text: str, *, max_total_chars: int = 65_000) -> list[str]:
+    """Split study material into non-overlapping paragraph-aligned chunks (2 for <=18k, 3 for >18k)."""
     trimmed = text[:max_total_chars].strip()
     n = len(trimmed)
-    if n <= 12_000:
+    if n < 800:
         return [trimmed]
-    num_chunks = 2 if n <= 28_000 else 3
+    num_chunks = 2 if n <= 18_000 else 3
     target_len = n // num_chunks
     chunks: list[str] = []
     start = 0
+    search_pad = min(600, max(120, target_len // 4))
     for idx in range(num_chunks):
         if idx == num_chunks - 1:
             part = trimmed[start:].strip()
@@ -508,10 +509,16 @@ def _split_source_chunks(text: str, *, max_total_chars: int = 60_000) -> list[st
                 chunks.append(part)
             break
         split_at = start + target_len
-        newline_pos = trimmed.find("\n\n", split_at - 600, min(n, split_at + 1200))
+        lo = max(start + 100, split_at - search_pad)
+        hi = min(n, split_at + search_pad)
+        newline_pos = trimmed.find("\n\n", lo, hi)
         if newline_pos == -1:
-            newline_pos = trimmed.find("\n", split_at - 300, min(n, split_at + 800))
-        if newline_pos != -1 and newline_pos > start + 1000:
+            newline_pos = trimmed.find("\n", lo, hi)
+        if newline_pos == -1:
+            newline_pos = trimmed.find(". ", lo, hi)
+            if newline_pos != -1:
+                newline_pos += 1
+        if newline_pos != -1 and newline_pos > start + 100:
             split_at = newline_pos
         part = trimmed[start:split_at].strip()
         if part:
@@ -540,33 +547,18 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
-    deadline = time.monotonic() + 26.0
+    deadline = time.monotonic() + 28.0
     gen_model = _PRIMARY_MODEL
 
     use_parallel = request.auto_count and client is None
     if not use_parallel:
         chunk_specs: list[tuple[str, int, str]] = [
-            (request.source_text[:60_000], request.question_count, "")
+            (request.source_text[:65_000], request.question_count, "")
         ]
-    elif len(request.source_text) > 12_000:
-        parts = _split_source_chunks(request.source_text)
-        per_chunk_target = 19 if len(parts) == 2 else 14
-        chunk_specs = [(p, per_chunk_target, "") for p in parts]
     else:
-        # Short/medium docs still need 35+ items: run 2 complementary 19-item passes in parallel (~15s).
-        trimmed_short = request.source_text[:12_000]
-        chunk_specs = [
-            (
-                trimmed_short,
-                19,
-                "Focus ONLY on foundational definitions, key terms, facts, and core concepts (Remember & Understand).",
-            ),
-            (
-                trimmed_short,
-                19,
-                "Focus ONLY on practical scenarios, comparisons, cause-and-effect, and analytical prompts (Apply, Analyze & Evaluate).",
-            ),
-        ]
+        parts = _split_source_chunks(request.source_text)
+        per_chunk_target = 36 if len(parts) == 1 else (20 if len(parts) == 2 else 16)
+        chunk_specs = [(p, per_chunk_target, "") for p in parts]
 
     def _call_chunk(spec: tuple[str, int, str]) -> dict[str, Any]:
         chunk_text, target_n, extra_focus = spec
@@ -673,12 +665,12 @@ def generate_reviewer(
         _add_unique_items(data.get("items") or [])
 
     # If auto_count is enabled, below 35, and time budget remains, run one fast top-up pass.
-    if request.auto_count and len(items) < 35 and client is None and (deadline - time.monotonic()) >= 6.0:
+    if request.auto_count and len(items) < 35 and client is None and (deadline - time.monotonic()) >= 7.0:
         needed = 35 - len(items)
         existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:60])
         followup_prompt = (
-            f"Generate {needed + 10} MORE distinct, non-redundant `{request.method}` reviewer items "
-            f"from uncovered exam questions or handout/lecture notes in <study_material> so the total reaches at least 35 items (exceed 35 if more concepts remain).\n"
+            f"Generate {needed + 6} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"from uncovered exam questions or handout/lecture notes in <study_material>.\n"
             f"Preserve any uncovered exam questions and their exact selections verbatim. Do NOT repeat, rephrase, or invent duplicates of any already-generated questions:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
             f"<study_material>\n{request.source_text[:30_000]}\n</study_material>"
