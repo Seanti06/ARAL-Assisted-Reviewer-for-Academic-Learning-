@@ -17,9 +17,9 @@
 
   const DIFFICULTY_LABELS = {
     easy: "Easy",
-    medium: "Medium",
+    medium: "Normal",
     hard: "Hard",
-    mixed: "Medium",
+    mixed: "Normal",
   };
 
   const TYPE_LABELS = {

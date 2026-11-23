@@ -155,7 +155,7 @@ CRITICAL RULES:
    - Never force a `Create`-level objective into a multiple-choice question.
    - Every `Create` item MUST use `item_type = "create_task"` and present an authentic practical task, design activity, proposal, architecture/study plan, or scenario synthesis rooted in the material, with 3-4 concrete `rubric_criteria` and a thorough `model_answer`.
 5. Item Format Rules:
-   - `multiple_choice`: MUST provide `options` with EXACTLY 4 distinct, plausible choices and `correct_option_index` (0, 1, 2, or 3). `correct_answer` must equal `options[correct_option_index]`.
+   - `multiple_choice`: MUST provide `options` with EXACTLY 4 distinct, plausible choices and `correct_option_index` (0, 1, 2, or 3), varied evenly across all 4 positions. `correct_answer` must equal `options[correct_option_index]`. Across ALL difficulties (easy, normal/medium, hard), keep all 4 choices balanced in word count, detail, and grammatical structure—NEVER make the correct answer noticeably longer or more detailed than the 3 distractors (unless preserving an existing exam question verbatim).
    - `true_false`: `options` = [], `correct_answer` MUST be strictly "True" or "False".
    - `identification`: `options` = [], concise exact term/concept in `correct_answer`, plus helpful synonyms/abbreviations in `acceptable_answers`.
    - `fill_in_the_blanks`: `options` = [], `prompt` contains a clear `_____` blank, `correct_answer` is the missing word/phrase, plus `acceptable_answers`.
