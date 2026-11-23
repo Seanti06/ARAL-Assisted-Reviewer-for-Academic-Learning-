@@ -243,7 +243,8 @@ def compute_analytics(
     strengths: list[StudyRecommendation] = []
     weak_areas: list[StudyRecommendation] = []
 
-    for stat in sorted(by_topic, key=lambda s: s.accuracy_percent, reverse=True):
+    insight_stats = by_chapter if len(by_chapter) > 1 else by_topic
+    for stat in sorted(insight_stats, key=lambda s: s.accuracy_percent, reverse=True):
         if stat.accuracy_percent >= 80.0 and len(strengths) < 4:
             strengths.append(
                 StudyRecommendation(
@@ -253,35 +254,15 @@ def compute_analytics(
                     advice=f"Strong command of {stat.label} ({stat.accuracy_percent:.0f}%).",
                 )
             )
-    for stat in sorted(by_bloom, key=lambda s: s.accuracy_percent, reverse=True):
-        if stat.accuracy_percent >= 80.0 and len(strengths) < 5:
-            strengths.append(
-                StudyRecommendation(
-                    area=stat.label,
-                    category="bloom",
-                    accuracy_percent=stat.accuracy_percent,
-                    advice=f"Solid performance at the {stat.label} cognitive level.",
-                )
-            )
 
-    for stat in sorted(by_topic, key=lambda s: s.accuracy_percent):
+    for stat in sorted(insight_stats, key=lambda s: s.accuracy_percent):
         if stat.accuracy_percent < 75.0 and len(weak_areas) < 4:
             weak_areas.append(
                 StudyRecommendation(
                     area=stat.label,
                     category="topic",
                     accuracy_percent=stat.accuracy_percent,
-                    advice=f"Revisit lecture sections covering {stat.label} and retest with Practice mode.",
-                )
-            )
-    for stat in sorted(by_bloom, key=lambda s: s.accuracy_percent):
-        if stat.accuracy_percent < 75.0 and len(weak_areas) < 5:
-            weak_areas.append(
-                StudyRecommendation(
-                    area=stat.label,
-                    category="bloom",
-                    accuracy_percent=stat.accuracy_percent,
-                    advice=f"Practice more {stat.label}-level prompts to strengthen higher-order transfer.",
+                    advice=f"Review your uploaded notes on {stat.label} and retest in Practice Mode.",
                 )
             )
 

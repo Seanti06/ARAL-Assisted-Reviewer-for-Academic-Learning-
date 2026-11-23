@@ -65,6 +65,7 @@
     sessionToken: null,
     expiresAt: null,
     reviewer: null,
+    originalReviewer: null,
     currentIndex: 0,
     fcOrder: [],
     fcDifficultOnly: false,
@@ -76,6 +77,8 @@
     startedAtMs: null,
     elapsedSeconds: 0,
     results: null,
+    originalResults: null,
+    isRetrySession: false,
     analytics: null,
     reviewFilter: "all",
     lastGeneratePayload: null,
@@ -150,6 +153,7 @@
         sessionToken: state.sessionToken,
         expiresAt: state.expiresAt,
         reviewer: state.reviewer,
+        originalReviewer: state.originalReviewer,
         currentIndex: state.currentIndex,
         fcOrder: state.fcOrder,
         fcDifficultOnly: state.fcDifficultOnly,
@@ -159,6 +163,8 @@
         flashcardReveals: state.flashcardReveals,
         elapsedSeconds: state.elapsedSeconds,
         results: state.results,
+        originalResults: state.originalResults,
+        isRetrySession: Boolean(state.isRetrySession),
         analytics: state.analytics,
         lastGeneratePayload: state.lastGeneratePayload,
         pendingGeneration: Boolean(state.pendingGeneration),
@@ -733,6 +739,7 @@
       state.sessionToken = data.session_token;
       state.expiresAt = data.expires_at;
       state.reviewer = data;
+      state.originalReviewer = data;
       state.currentIndex = 0;
       state.fcOrder = data.items.map((_, i) => i);
       state.fcDifficultOnly = false;
@@ -744,6 +751,8 @@
       state.elapsedSeconds = 0;
       state.startedAtMs = Date.now();
       state.results = null;
+      state.originalResults = null;
+      state.isRetrySession = false;
       state.analytics = null;
       saveState();
       showToast("Reviewer generated successfully!", "success");
@@ -865,13 +874,11 @@
       : "Practice Mode";
     $("study-progress-badge").textContent = `${done} / ${total} ${isFlashcards ? "Rated" : "Answered"}`;
     $("study-progress-bar").style.width = `${pct}%`;
-    $("finish-study-btn").textContent = isFlashcards ? "Finish & View Performance" : "Submit & View Results";
 
     $("flashcard-workspace").classList.toggle("hidden", !isFlashcards);
     $("quiz-workspace").classList.toggle("hidden", isFlashcards);
 
     if (isFlashcards) {
-      $("finish-study-btn").classList.remove("hidden");
       $("fc-deck-summary").classList.add("hidden");
       $("flashcard-stage").classList.remove("hidden");
       $("fc-nav-bar").classList.remove("hidden");
@@ -995,9 +1002,6 @@
       nextBtn.textContent = state.currentIndex === items.length - 1 ? "Evaluate Answers" : "Next Question";
       nextBtn.disabled = false;
     }
-
-    const showTopSubmit = !isPractice || (state.currentIndex === items.length - 1 && Boolean(state.practiceFeedback[item.id]));
-    $("finish-study-btn").classList.toggle("hidden", !showTopSubmit);
   }
 
   function renderCurrentQuestion() {
@@ -1138,11 +1142,11 @@
         <p><strong>AI Rubric Score: ${escapeHtml(fb.score_percent)}% (${escapeHtml(fb.verdict)})</strong></p>
         <p>${escapeHtml(fb.feedback)}</p>
         ${rubricRows ? `<ul>${rubricRows}</ul>` : ""}
-        <p><strong>Model Answer:</strong> ${escapeHtml(fb.model_answer)}</p>
+        <p><strong>Correct Answer:</strong> ${escapeHtml(fb.model_answer)}</p>
         ${state.showExplanations ? `<p><strong>Explanation:</strong> ${escapeHtml(fb.explanation)}</p>` : ""}
       `;
     } else {
-      const headline = fb.is_correct ? "Correct" : `Incorrect — Expected: ${fb.correct_answer}`;
+      const headline = fb.is_correct ? "Correct" : `Incorrect — Correct Answer: ${fb.correct_answer}`;
       box.innerHTML = `
         <p><strong>${escapeHtml(headline)}</strong></p>
         ${state.showExplanations ? `<p>${escapeHtml(fb.explanation)}</p>` : ""}
@@ -1192,10 +1196,17 @@
       .map((item, idx) => {
         const ans = state.answers[item.id];
         const hasAns = ans !== undefined && ans !== null && String(ans).trim() !== "";
+        const fb = state.practiceFeedback[item.id];
+        let stateClass = "";
+        if (fb) {
+          stateClass = fb.verdict === "correct" || fb.is_correct ? "is-correct" : "is-incorrect";
+        } else if (hasAns) {
+          stateClass = "is-answered";
+        }
         const classes = [
           "nav-tile",
+          stateClass,
           idx === state.currentIndex ? "is-current" : "",
-          hasAns ? "is-answered" : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -1226,8 +1237,9 @@
       return;
     }
 
-    const btn = $("finish-study-btn");
-    setButtonLoading(btn, true, "Grading...");
+    const btn =
+      state.reviewer?.method === "flashcards" ? $("fc-finish-summary-btn") : $("q-next-btn");
+    if (btn) setButtonLoading(btn, true, "Grading...");
     try {
       const data = await apiJson("/api/quiz/submit", {
         method: "POST",
@@ -1242,6 +1254,9 @@
       state.expiresAt = data.expires_at;
       state.analytics = data.analytics;
       state.results = data.results;
+      if (!state.isRetrySession || !state.originalResults) {
+        state.originalResults = data.results;
+      }
       stopTimer();
       goToStep("results");
     } catch (err) {
@@ -1343,7 +1358,6 @@
         submitSession(false);
       }
     });
-    $("finish-study-btn").addEventListener("click", () => submitSession(false));
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !$("confirm-modal").classList.contains("hidden")) {
@@ -1476,17 +1490,19 @@
     animateCount($("res-ok-num"), a.correct_count, "", 0);
     animateCount($("res-miss-num"), a.partial_count + a.incorrect_count, "", 0);
 
-    renderBars("chart-topics", [...(a.by_chapter || []), ...(a.by_topic || [])].slice(0, 12));
+    const insightStats =
+      a.by_chapter && a.by_chapter.length > 1 ? a.by_chapter : a.by_topic || a.by_chapter || [];
+    renderBars("chart-topics", insightStats.slice(0, 12));
 
     const strengthsHtml =
       a.strengths && a.strengths.length
         ? a.strengths.map((s) => `<li class="rec-item"><strong>${escapeHtml(s.area)}</strong>: ${escapeHtml(s.advice)}</li>`).join("")
-        : `<li class="rec-item">Complete more items to surface strong mastery areas.</li>`;
+        : `<li class="rec-item">Answer more questions correctly to highlight your strongest topics.</li>`;
 
     const weakHtml =
       a.weak_areas && a.weak_areas.length
         ? a.weak_areas.map((w) => `<li class="rec-item"><strong>${escapeHtml(w.area)}</strong>: ${escapeHtml(w.advice)}</li>`).join("")
-        : `<li class="rec-item">No weak areas flagged — great command across topics!</li>`;
+        : `<li class="rec-item">No weak topics flagged — great work!</li>`;
 
     $("recommendations-panel").innerHTML = `
       <div><h3>Strengths</h3><ul class="rec-list">${strengthsHtml}</ul></div>
@@ -1499,10 +1515,11 @@
 
   function renderPrintStudySheet() {
     const sheet = $("print-study-sheet");
-    const items = state.results || [];
+    const items = state.originalResults || state.results || [];
     if (!sheet || !items.length) return;
 
-    const title = (state.reviewer && state.reviewer.title) || "ARAL Study Reviewer";
+    const sourceReviewer = state.originalReviewer || state.reviewer;
+    const title = (sourceReviewer && sourceReviewer.title) || "ARAL Study Reviewer";
     const rowsHtml = items
       .map((item, idx) => {
         const num = idx + 1;
@@ -1572,7 +1589,7 @@
         </div>
         <p class="review-prompt">${escapeHtml(item.prompt)}</p>
         <p class="review-detail"><strong>Your response:</strong> ${escapeHtml(item.user_answer_display)}</p>
-        <p class="review-detail"><strong>Expected / Model Answer:</strong> ${escapeHtml(item.model_answer || item.correct_answer)}</p>
+        <p class="review-detail"><strong>Correct Answer:</strong> ${escapeHtml(item.model_answer || item.correct_answer)}</p>
         ${item.feedback ? `<p class="review-detail"><strong>AI Feedback:</strong> ${escapeHtml(item.feedback)}</p>` : ""}
         <p class="review-detail"><strong>Explanation:</strong> ${escapeHtml(item.explanation)}</p>
       </article>`
@@ -1595,6 +1612,7 @@
       state.sessionToken = data.session_token;
       state.expiresAt = data.expires_at;
       state.reviewer = data;
+      state.isRetrySession = true;
       state.currentIndex = 0;
       state.fcOrder = data.items.map((_, i) => i);
       state.fcDifficultOnly = false;
@@ -1606,6 +1624,8 @@
       state.elapsedSeconds = 0;
       state.startedAtMs = Date.now();
       state.results = null;
+      state.originalResults = null;
+      state.isRetrySession = false;
       state.analytics = null;
       goToStep("study");
       showToast(`Retrying ${missedIds.length} missed question${missedIds.length === 1 ? "" : "s"} in Practice Mode`, "success");
@@ -1634,6 +1654,7 @@
     state.sessionToken = null;
     state.expiresAt = null;
     state.reviewer = null;
+    state.originalReviewer = null;
     state.currentIndex = 0;
     state.fcOrder = [];
     state.fcDifficultOnly = false;
@@ -1645,6 +1666,8 @@
     state.startedAtMs = null;
     state.elapsedSeconds = 0;
     state.results = null;
+    state.originalResults = null;
+    state.isRetrySession = false;
     state.analytics = null;
     state.lastGeneratePayload = null;
     state.pendingGeneration = false;
