@@ -513,3 +513,48 @@ def test_sequential_multi_doc_queue_and_compact_density(monkeypatch: pytest.Monk
     assert [it["id"] for it in s2_data["items"]] == ["item-1", "item-2", "item-3"]
     assert len(s2_data["chapters"]) == 2
     assert "correct_answer" not in json.dumps(s2_data["items"])
+
+
+def test_compact_wire_schema_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _CompactFakeInteractions:
+        def create(self, **kwargs: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                output_text=json.dumps(
+                    {
+                        "title": "IT Service Management Reviewer",
+                        "chapters": [{"name": "Chapter 1: ITIL Service Value System", "topics": ["Governance"]}],
+                        "items": [
+                            {
+                                "q": "Which ITIL practice restores normal service operation as fast as possible?",
+                                "o": ["Incident Management", "Problem Management", "Change Enablement", "Release Management"],
+                                "a": 0,
+                                "e": "Incident Management minimizes disruption by restoring normal service quickly.",
+                                "b": "Remember",
+                                "k": "Factual",
+                                "c": 0,
+                                "t": "Incident Management",
+                            }
+                        ],
+                    }
+                )
+            )
+
+    fake_client = SimpleNamespace(interactions=_CompactFakeInteractions())
+    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key, **_: fake_client)
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/generate",
+        json={
+            "source_text": "ITIL 4 Service Value System includes Incident Management, Problem Management, and Change Enablement.",
+            "source_filenames": ["itsm.pdf"],
+            "method": "multiple_choice",
+            "study_mode": "practice",
+            "auto_count": True,
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data["items"]) == 1
+    assert data["items"][0]["chapter"] == "Chapter 1: ITIL Service Value System"
+    assert data["items"][0]["options"][0] == "Incident Management"

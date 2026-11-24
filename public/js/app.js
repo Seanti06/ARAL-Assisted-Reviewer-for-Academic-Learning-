@@ -734,11 +734,7 @@
 
     if (docsWithText.length > 0) {
       docsWithText.forEach((doc) => {
-        const segs = splitTextIntoContentSegments(doc.extracted_text, 12000);
-        segs.forEach((segText, idx) => {
-          const label = segs.length > 1 ? `${doc.filename} (Section ${idx + 1}/${segs.length})` : doc.filename;
-          units.push({ filename: doc.filename, label, text: segText });
-        });
+        units.push({ filename: doc.filename, label: doc.filename, text: doc.extracted_text.trim() });
       });
       return units;
     }
@@ -751,11 +747,7 @@
     rawBlocks.forEach((blk, blkIdx) => {
       const m = blk.match(/^=== SOURCE: ([^\n]+?) ===/);
       const fname = m ? m[1].trim() : (docs[blkIdx] && docs[blkIdx].filename) || `Document ${blkIdx + 1}`;
-      const segs = splitTextIntoContentSegments(blk, 12000);
-      segs.forEach((segText, idx) => {
-        const label = segs.length > 1 ? `${fname} (Section ${idx + 1}/${segs.length})` : fname;
-        units.push({ filename: fname, label, text: segText });
-      });
+      units.push({ filename: fname, label: fname, text: blk });
     });
     return units;
   }
@@ -766,13 +758,11 @@
     const modeEl = document.querySelector('input[name="study_mode"]:checked');
     const mode = state.method === "flashcards" ? "Flip Cards" : modeEl && modeEl.value === "exam" ? "Exam" : "Practice";
     const units = state.extracted ? buildSequentialUnits(state.extracted) : [];
-    const docCount = (state.extracted && state.extracted.documents && state.extracted.documents.filter((d) => !d.ocr_required || d.word_count >= 15).length) || 1;
+    const docCount = units.length || 1;
     const coverageLabel =
       docCount > 1
-        ? `Sequential Queue (${docCount} docs · Full content)`
-        : units.length > 1
-        ? `Sequential Queue (${units.length} sections · Full content)`
-        : "Full content (35+)";
+        ? `Document Queue (${docCount} docs · <=30s)`
+        : "Full document (35+)";
 
     $("config-summary-box").innerHTML = `
       <dt>Method</dt><dd>${escapeHtml(METHOD_LABELS[state.method] || state.method)}</dd>
@@ -852,29 +842,25 @@
             ? queueJob.latestReviewer.items.length
             : 0;
 
-        if (idx > (queueJob.completedIndex || 0)) {
-          await new Promise((resolve) => setTimeout(resolve, 650));
-        }
-
         const basePct = Math.round((idx / totalUnits) * 86) + 10;
         const nextPctCeiling = Math.round(((idx + 1) / totalUnits) * 86) + 8;
         $("gen-progress-bar").style.width = `${basePct}%`;
-        $("gen-progress-pct").textContent = totalUnits > 1 ? `Queue ${idx + 1} / ${totalUnits}` : "In Progress";
+        $("gen-progress-pct").textContent = totalUnits > 1 ? `Doc ${idx + 1} / ${totalUnits}` : "In Progress";
         $("generating-status").textContent =
           totalUnits > 1
-            ? `Queue ${idx + 1} of ${totalUnits}: Parsing all content in "${unit.label}"${prevItemCount ? ` (${prevItemCount} questions built so far)` : ""}...`
-            : `Parsing all content in "${unit.label}" and preparing your questions...`;
+            ? `Document ${idx + 1} of ${totalUnits}: Parsing "${unit.label}"${prevItemCount ? ` (${prevItemCount} questions ready)` : ""}...`
+            : `Parsing "${unit.label}" and preparing your questions...`;
 
         setGenerationStageState(idx === 0 ? 3 : 4, false);
         const unitStartMs = Date.now();
         if (genStageTimer) clearInterval(genStageTimer);
         genStageTimer = setInterval(() => {
           const elapsedSec = (Date.now() - unitStartMs) / 1000;
-          const visualStage = elapsedSec < 4 ? 3 : elapsedSec < 11 ? 4 : 5;
+          const visualStage = elapsedSec < 3 ? 3 : elapsedSec < 8 ? 4 : 5;
           setGenerationStageState(visualStage, false);
-          const creep = Math.min(nextPctCeiling, Math.round(basePct + elapsedSec * (totalUnits > 1 ? 1.1 : 2.0)));
+          const creep = Math.min(nextPctCeiling, Math.round(basePct + elapsedSec * (totalUnits > 1 ? 2.2 : 3.2)));
           $("gen-progress-bar").style.width = `${creep}%`;
-        }, 1000);
+        }, 500);
 
         const stepPayload = {
           ...queueJob.baseConfig,
@@ -886,13 +872,15 @@
           total_uploaded_words: totalUploadedWords,
         };
 
+        const stepTimeoutMs = totalUnits > 1 ? 24000 : 31000;
         const data = await apiJson("/api/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(stepPayload),
+          timeoutMs: stepTimeoutMs,
           retryOnDrop: true,
           onResuming: () => {
-            $("generating-status").textContent = `Tab returned — resuming queue step ${idx + 1} of ${totalUnits}...`;
+            $("generating-status").textContent = `Tab returned — resuming document ${idx + 1} of ${totalUnits}...`;
           },
         });
 
