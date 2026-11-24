@@ -569,6 +569,19 @@ def test_compact_wire_schema_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
     assert data["items"][0]["options"][0] == "Incident Management"
 
 
+def test_doc_time_budget_gives_slow_first_attempt_room() -> None:
+    from aral.gemini_service import _allocate_doc_budget
+
+    # Two equal documents sharing ~29s: each gets ~14.5s and a first attempt well above the old 11.7s cap.
+    budget, cap = _allocate_doc_budget(29.0, 9000, 18000)
+    assert 14.0 <= budget <= 14.6
+    assert cap > 12.0
+    # Single document uses nearly the whole window.
+    budget1, cap1 = _allocate_doc_budget(29.0, 9000, 9000)
+    assert budget1 == 29.0
+    assert cap1 <= 22.0
+
+
 def test_backend_internal_multi_doc_queue_and_ratelimit_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
     from aral.gemini_service import _FALLBACK_MODELS, _friendly_gemini_error
 

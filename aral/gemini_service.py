@@ -807,6 +807,18 @@ def _extract_document_blocks(text: str) -> list[str]:
     return parts or [trimmed]
 
 
+def _allocate_doc_budget(rem_time: float, my_weight: int, remaining_weight: int) -> tuple[float, float]:
+    """Split the remaining backend time across the remaining documents by content size.
+
+    Returns (doc_budget, first_attempt_cap). The first attempt gets ~88% of the document's budget so a
+    merely slow response can finish; quota (429) errors fail fast and still fall through to the next model.
+    """
+    share = my_weight / max(1, remaining_weight)
+    doc_budget = max(6.0, min(rem_time, rem_time * share))
+    attempt_cap = max(5.5, min(22.0, doc_budget * 0.88))
+    return doc_budget, attempt_cap
+
+
 def generate_reviewer(
     request: GenerateRequest,
     settings: Settings,
@@ -814,11 +826,11 @@ def generate_reviewer(
     client: Any | None = None,
     existing_items: list[SecretReviewerItem] | None = None,
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
-    """Sequentially process each uploaded document inside the backend within a <=27.5s total budget."""
+    """Sequentially process each uploaded document inside the backend within a ~29s total budget."""
     genai_client = _get_client(settings, client)
     doc_blocks = _extract_document_blocks(request.source_text) if (request.auto_count and client is None) else [request.source_text.strip()]
     total_units = max(request.queue_total_units, len(doc_blocks))
-    overall_deadline = time.monotonic() + 27.5
+    overall_deadline = time.monotonic() + 29.0
 
     configured = (settings.gemini_model or "").strip()
     gen_model = (
@@ -867,15 +879,17 @@ def generate_reviewer(
     last_exc: Exception | None = None
     any_succeeded = False
 
+    doc_weights = [max(1, min(len(b), char_cap)) for b in doc_blocks]
+
     try:
         for idx, doc_block in enumerate(doc_blocks):
-            rem_docs = len(doc_blocks) - idx
             rem_time = overall_deadline - time.monotonic()
-            if idx > 0 and rem_time < 4.5:
+            if idx > 0 and rem_time < 5.0:
                 break
 
-            doc_budget = max(5.0, min(rem_time, (rem_time / rem_docs) + (2.5 if rem_docs > 1 else 0.0)))
-            attempt_cap = max(5.0, min(15.0, doc_budget * 0.65 if rem_docs == 1 else doc_budget * 0.72))
+            doc_budget, attempt_cap = _allocate_doc_budget(
+                rem_time, doc_weights[idx], sum(doc_weights[idx:])
+            )
 
             sampled_material = _sample_section_text(doc_block, max_chars=char_cap)
             if request.auto_count and client is None:
