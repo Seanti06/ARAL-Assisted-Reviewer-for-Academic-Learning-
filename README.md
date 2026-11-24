@@ -30,7 +30,7 @@
 | :--- | :--- | :--- |
 | **Backend** | Python 3.14, FastAPI, Pydantic v2, Jinja2 | REST API, schema validation, and HTML rendering |
 | **Frontend** | Vanilla HTML5, CSS3, JavaScript | Zero-framework UI, Study workspace, and Print-to-PDF layout |
-| **Document Parsing** | PyMuPDF, `python-docx`, `python-pptx` | Ephemeral `/tmp` extraction, magic-byte checks, scanned-PDF detection |
+| **Document Parsing** | `pypdf`, `python-docx`, `python-pptx` | Ephemeral `/tmp` extraction, magic-byte checks, scanned-PDF detection |
 | **AI Engine** | Google Gemini Interactions API (`google-genai`) | `gemini-3.5-flash-lite` for fast parallel generation; `gemini-3.8-flash` for short-answer grading |
 | **Security** | `cryptography` (AES-256-GCM), strict CSP, rate limiter | Stateless 4-hour encrypted session tokens (`store=False`, no DB) |
 | **Hosting** | Vercel (Serverless Python) | Zero-config deployment via `main.py` |
@@ -142,6 +142,6 @@ ARAL uses Vercel's zero-config FastAPI detection (`app = FastAPI()` in `main.py`
 ## Troubleshooting
 
 - **`Upload exceeds 4.0 MB limit` (HTTP 413):** Vercel limits request bodies to 4.5 MB, so ARAL caps combined uploads at 4.0 MB. Split large PDFs or upload selected chapters.
-- **`Image-only or scanned PDF` error:** PyMuPDF reads embedded text only. Run OCR on scanned PDFs before uploading.
+- **`Image-only or scanned PDF` error:** `pypdf` reads embedded text only. Run OCR on scanned PDFs before uploading.
 - **`Session expired or invalid` (HTTP 401):** Encrypted session tokens expire after 4 hours (`SESSION_TTL_SECONDS=14400`). Generate a new reviewer to start a fresh session.
 - **Configuration error (HTTP 503):** Verify `GEMINI_API_KEY`, `GEMINI_MODEL`, and `SESSION_ENCRYPTION_KEY` are set in Vercel Environment Variables, then redeploy.

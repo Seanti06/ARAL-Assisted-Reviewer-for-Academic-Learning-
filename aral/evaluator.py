@@ -243,13 +243,16 @@ def compute_analytics(
     strengths: list[StudyRecommendation] = []
     weak_areas: list[StudyRecommendation] = []
 
-    insight_stats = by_chapter if len(by_chapter) > 1 else by_topic
+    use_topics = len(by_topic) > 1 or len(by_chapter) <= 1
+    insight_stats = by_topic if use_topics else by_chapter
+    insight_category = "topic" if use_topics else "chapter"
+
     for stat in sorted(insight_stats, key=lambda s: s.accuracy_percent, reverse=True):
         if stat.accuracy_percent >= 80.0 and len(strengths) < 4:
             strengths.append(
                 StudyRecommendation(
                     area=stat.label,
-                    category="topic",
+                    category=insight_category,
                     accuracy_percent=stat.accuracy_percent,
                     advice=f"Strong command of {stat.label} ({stat.accuracy_percent:.0f}%).",
                 )
@@ -260,7 +263,7 @@ def compute_analytics(
             weak_areas.append(
                 StudyRecommendation(
                     area=stat.label,
-                    category="topic",
+                    category=insight_category,
                     accuracy_percent=stat.accuracy_percent,
                     advice=f"Review your uploaded notes on {stat.label} and retest in Practice Mode.",
                 )

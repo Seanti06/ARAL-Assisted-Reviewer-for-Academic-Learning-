@@ -201,7 +201,9 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
 
 
 def _thinking_level_for(model_name: str) -> str:
-    return "minimal" if ("3.6-flash" in model_name or "3.1-flash-lite" in model_name) else "low"
+    if any(tag in model_name for tag in ("3.6-flash", "3.5-flash-lite", "3.1-flash-lite")):
+        return "minimal"
+    return "low"
 
 
 def _create_interaction_with_fallback(
@@ -494,24 +496,38 @@ def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = Fa
     return GeminiServiceError("AI service is temporarily unavailable. Please try again.")
 
 
-def _sample_section_text(text: str, max_chars: int = 6_000) -> str:
-    """Keep a chunk within max_chars by sampling paragraphs evenly across the full section."""
+def _sample_section_text(text: str, max_chars: int = 16_000) -> str:
+    """Keep a chunk within max_chars by sampling paragraphs evenly across the full document."""
     if len(text) <= max_chars:
         return text
     blocks = [b.strip() for b in re.split(r"\n{2,}", text) if b.strip()]
     if len(blocks) <= 2:
-        return text[:max_chars].strip()
+        blocks = [b.strip() for b in text.splitlines() if b.strip()]
+    if len(blocks) <= 2:
+        half = max_chars // 2
+        return f"{text[:half].strip()}\n\n{text[-half:].strip()}"
+
     total = len(blocks)
-    # Keep first block (chapter/header) + evenly spaced blocks across the whole section.
+    avg_len = sum(len(b) for b in blocks) / total
+    target_blocks = max(2, int(max_chars / max(80.0, avg_len + 2)))
+    if target_blocks >= total:
+        indices = list(range(total))
+    else:
+        indices = sorted(
+            {round(i * (total - 1) / (target_blocks - 1)) for i in range(target_blocks)}
+        )
+
+    per_block_cap = max(800, max_chars // max(2, min(len(indices), 8)))
     picked: list[str] = []
     used_chars = 0
-    step = max(1, total // max(4, max_chars // 320))
-    indices = list(range(0, total, step))
-    if (total - 1) not in indices:
-        indices.append(total - 1)
     for idx in indices:
         blk = blocks[idx]
+        if len(blk) > per_block_cap:
+            blk = blk[:per_block_cap].rsplit(" ", 1)[0].strip()
         if used_chars + len(blk) + 2 > max_chars:
+            remaining = max_chars - used_chars - 2
+            if remaining >= 240 and idx == indices[-1]:
+                picked.append(blk[:remaining].rsplit(" ", 1)[0].strip())
             continue
         picked.append(blk)
         used_chars += len(blk) + 2
@@ -546,8 +562,13 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
-    deadline = time.monotonic() + 28.0
-    gen_model = _PRIMARY_MODEL
+    deadline = time.monotonic() + 52.0
+    configured = (settings.gemini_model or "").strip()
+    gen_model = (
+        _PRIMARY_MODEL
+        if configured in ("", "gemini-4-hydrogen", "gemini-3.5-flash-lite")
+        else configured
+    )
 
     use_parallel = request.auto_count and client is None
     if not use_parallel:

@@ -2406,6 +2406,18 @@ h3 {
   border-color: var(--primary);
 }
 
+.option-btn.is-correct .option-key {
+  background: var(--success);
+  color: #FFFFFF;
+  border-color: var(--success);
+}
+
+.option-btn.is-incorrect .option-key {
+  background: var(--danger);
+  color: #FFFFFF;
+  border-color: var(--danger);
+}
+
 .tf-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2504,11 +2516,22 @@ h3 {
   cursor: pointer;
 }
 
-.nav-tile.is-answered,
+.nav-tile.is-answered {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .nav-tile.is-correct {
   background: rgba(34, 197, 94, 0.16);
   border-color: var(--success);
   color: var(--success);
+}
+
+.nav-tile.is-partial {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: var(--warning);
+  color: var(--warning);
 }
 
 .nav-tile.is-incorrect {
@@ -2547,7 +2570,8 @@ h3 {
 }
 
 .dot-current { background: var(--primary); }
-.dot-answered { background: rgba(34, 197, 94, 0.25); border: 1px solid var(--success); }
+.dot-answered { background: var(--primary-soft); border: 1px solid var(--primary); }
+.dot-correct { background: rgba(34, 197, 94, 0.25); border: 1px solid var(--success); }
 .dot-incorrect { background: rgba(239, 68, 68, 0.25); border: 1px solid var(--danger); }
 .dot-flagged { background: var(--warning); }
 
@@ -2752,15 +2776,15 @@ h3 {
   border-radius: var(--radius-sm);
   border: 0;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--ink-muted);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--ease), color var(--ease);
+  transition: background var(--transition), color var(--transition);
 }
 
 .results-tab:hover {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .results-tab.active {

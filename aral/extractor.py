@@ -7,12 +7,12 @@ import tempfile
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
-import pymupdf
 from docx import Document as DocxDocument
 from fastapi import UploadFile
 from pptx import Presentation
+from pypdf import PdfReader
 
 from aral.config import ExtractionError, UploadLimitError
 from aral.schemas import ExtractedDocInfo, ExtractResponse
@@ -53,6 +53,54 @@ def _dedupe_chapters(candidates: Iterable[str], limit: int = 24) -> list[str]:
     return result
 
 
+def _xobjects_contain_image(resources: Any, visited: set[int] | None = None) -> bool:
+    """Inspect PDF /Resources dictionaries for embedded /Image XObjects without decoding pixels."""
+    if not resources:
+        return False
+    if visited is None:
+        visited = set()
+    try:
+        res_obj = resources.get_object() if hasattr(resources, "get_object") else resources
+        if not isinstance(res_obj, dict):
+            return False
+        xobjects = res_obj.get("/XObject")
+        if not xobjects:
+            return False
+        xobj_dict = xobjects.get_object() if hasattr(xobjects, "get_object") else xobjects
+        if not isinstance(xobj_dict, dict):
+            return False
+        for ref in xobj_dict.values():
+            obj_id = id(ref)
+            if obj_id in visited:
+                continue
+            visited.add(obj_id)
+            obj = ref.get_object() if hasattr(ref, "get_object") else ref
+            if not isinstance(obj, dict):
+                continue
+            subtype = str(obj.get("/Subtype", ""))
+            if subtype == "/Image":
+                return True
+            if subtype == "/Form" and _xobjects_contain_image(obj.get("/Resources"), visited):
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _page_has_images(page: Any) -> bool:
+    if _xobjects_contain_image(page.get("/Resources")):
+        return True
+    try:
+        contents = page.get_contents()
+        if contents is not None:
+            raw_data = contents.get_data()
+            if b"\nBI" in raw_data or b" BI " in raw_data or raw_data.startswith(b"BI "):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _extract_pdf(path: Path, display_name: str) -> tuple[str, list[str], int, bool, str | None]:
     pages_text: list[str] = []
     chapter_candidates: list[str] = []
@@ -60,29 +108,41 @@ def _extract_pdf(path: Path, display_name: str) -> tuple[str, list[str], int, bo
     pages_with_images = 0
     total_alnum = 0
 
-    with pymupdf.open(path) as doc:
-        page_count = len(doc)
-        if page_count > _MAX_PDF_PAGES:
+    reader = PdfReader(str(path))
+    if reader.is_encrypted:
+        try:
+            decrypted = reader.decrypt("")
+        except Exception as exc:
             raise ExtractionError(
-                f"'{display_name}' has {page_count} pages (maximum {_MAX_PDF_PAGES} pages supported). "
-                "Please split the PDF before uploading."
+                f"Could not read '{display_name}'. The file is password-protected."
+            ) from exc
+        if not decrypted:
+            raise ExtractionError(
+                f"Could not read '{display_name}'. The file is password-protected."
             )
-        for idx, page in enumerate(doc, start=1):
-            raw_text = page.get_text("text") or ""
-            alnum = sum(1 for ch in raw_text if ch.isalnum())
-            total_alnum += alnum
-            has_images = alnum < 25 and len(page.get_images(full=True)) > 0
-            if has_images:
-                pages_with_images += 1
-                low_text_image_pages += 1
 
-            cleaned = _clean_whitespace(raw_text)
-            if cleaned:
-                pages_text.append(f"[Page {idx}]\n{cleaned}")
-                for line in cleaned.splitlines()[:12]:
-                    stripped = line.strip()
-                    if _HEADING_PATTERN.match(stripped):
-                        chapter_candidates.append(stripped)
+    page_count = len(reader.pages)
+    if page_count > _MAX_PDF_PAGES:
+        raise ExtractionError(
+            f"'{display_name}' has {page_count} pages (maximum {_MAX_PDF_PAGES} pages supported). "
+            "Please split the PDF before uploading."
+        )
+    for idx, page in enumerate(reader.pages, start=1):
+        raw_text = page.extract_text() or ""
+        alnum = sum(1 for ch in raw_text if ch.isalnum())
+        total_alnum += alnum
+        has_images = alnum < 25 and _page_has_images(page)
+        if has_images:
+            pages_with_images += 1
+            low_text_image_pages += 1
+
+        cleaned = _clean_whitespace(raw_text)
+        if cleaned:
+            pages_text.append(f"[Page {idx}]\n{cleaned}")
+            for line in cleaned.splitlines()[:12]:
+                stripped = line.strip()
+                if _HEADING_PATTERN.match(stripped):
+                    chapter_candidates.append(stripped)
 
     ocr_required = page_count > 0 and (
         (low_text_image_pages / page_count) >= 0.7

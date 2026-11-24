@@ -380,7 +380,7 @@
                 </svg>
               </span>
               <p class="dropzone-title">Drag and drop your handouts or slides here</p>
-              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT &middot; Max {{ max_upload_mb }} MB combined</p>
+              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT, MD &middot; Max {{ max_upload_mb }} MB combined</p>
               <button type="button" id="browse-files-btn" class="btn btn-outline btn-sm">Browse Files</button>
             </div>
 
@@ -690,10 +690,11 @@
               <span class="tabular-nums" id="nav-answered-count">0/0</span>
             </div>
             <div class="nav-grid" id="q-nav-grid"></div>
-            <div class="nav-legend">
+            <div class="nav-legend" id="q-nav-legend">
               <span><i class="dot dot-current"></i> Current</span>
-              <span><i class="dot dot-answered"></i> Correct</span>
-              <span><i class="dot dot-incorrect"></i> Incorrect</span>
+              <span><i class="dot dot-answered"></i> Answered</span>
+              <span class="practice-only-legend"><i class="dot dot-correct"></i> Correct</span>
+              <span class="practice-only-legend"><i class="dot dot-incorrect"></i> Incorrect</span>
             </div>
           </aside>
         </div>

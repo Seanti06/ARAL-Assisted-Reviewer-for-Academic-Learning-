@@ -33,7 +33,7 @@ class _FakeInteractions:
         # Verify Gemini SDK best practices: store=False and structured response_format
         assert kwargs.get("store") is False
         assert kwargs["response_format"]["mime_type"] == "application/json"
-        assert kwargs["generation_config"]["thinking_level"] == "low"
+        assert kwargs["generation_config"]["thinking_level"] in ("minimal", "low")
         assert kwargs["generation_config"]["max_output_tokens"] == 32768
 
         prompt = str(kwargs.get("input", ""))
@@ -142,7 +142,7 @@ class _FakeInteractions:
 def fake_genai(monkeypatch: pytest.MonkeyPatch) -> _FakeInteractions:
     fake_interactions = _FakeInteractions()
     fake_client = SimpleNamespace(interactions=fake_interactions)
-    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key: fake_client)
+    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key, **_: fake_client)
     return fake_interactions
 
 
@@ -335,3 +335,38 @@ def test_practice_mode_flashcards_and_clear(fake_genai: _FakeInteractions) -> No
     assert clr.status_code == 200
     assert clr.json()["cleared"] is True
     assert clr.headers.get("cache-control") == "no-store"
+
+
+def test_submit_without_elapsed_seconds_does_not_crash(fake_genai: _FakeInteractions) -> None:
+    client = TestClient(app)
+    gen_res = client.post(
+        "/api/generate",
+        json={
+            "source_text": "Chapter 1 covers HTTP status codes and serverless architecture. Chapter 2 designs stateless AES-GCM sessions.",
+            "method": "mixed",
+            "study_mode": "practice",
+            "question_count": 3,
+        },
+    )
+    token = gen_res.json()["session_token"]
+    sub = client.post(
+        "/api/quiz/submit",
+        json={"session_token": token, "answers": {"item-1": 1}},
+    )
+    assert sub.status_code == 200
+    assert sub.json()["analytics"]["elapsed_seconds"] is None
+
+
+def test_sample_section_text_covers_start_middle_and_end() -> None:
+    from aral.gemini_service import _sample_section_text
+
+    pages = [
+        f"[Page {idx}]\nChapter {idx} content discussing unique topic_{idx} in detail. " + ("word " * 320)
+        for idx in range(1, 31)
+    ]
+    full_doc = "\n\n".join(pages)
+    sampled = _sample_section_text(full_doc, max_chars=16_000)
+    assert len(sampled) <= 16_000
+    assert "topic_1 " in sampled
+    assert "topic_15 " in sampled or "topic_16 " in sampled
+    assert "topic_30 " in sampled

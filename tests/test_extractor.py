@@ -5,10 +5,11 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
-import pymupdf
 import pytest
 from docx import Document as DocxDocument
 from pptx import Presentation
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from starlette.datastructures import UploadFile
 
 from aral.config import ExtractionError, UploadLimitError
@@ -16,29 +17,57 @@ from aral.extractor import extract_uploaded_files
 
 
 def _make_text_pdf_bytes() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text(
-        (72, 72),
-        "Chapter 1: Cell Membranes\n"
-        "Phospholipid bilayers regulate selective permeability across biological cells. "
-        "Integral transport proteins facilitate active ion exchange against gradients.",
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
     )
-    data = doc.tobytes()
-    doc.close()
-    return data
+    font_ref = writer._add_object(font)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 12 Tf 72 720 Td (Chapter 1: Cell Membranes) Tj "
+        b"0 -18 Td (Phospholipid bilayers regulate selective permeability across biological cells. "
+        b"Integral transport proteins facilitate active ion exchange against gradients.) Tj ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
 
 
 def _make_scanned_pdf_bytes() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page()
-    # Create a small solid raster image so the PDF has images but zero embedded text
-    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 120, 120), False)
-    pix.set_rect(pix.irect, (200, 200, 200))
-    page.insert_image(pymupdf.Rect(50, 50, 300, 300), pixmap=pix)
-    data = doc.tobytes()
-    doc.close()
-    return data
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    # Create a small solid raster image XObject so the PDF has images but zero embedded text
+    img_stream = DecodedStreamObject()
+    img_stream.set_data(b"\xc8" * (4 * 4 * 3))
+    img_stream.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Image"),
+            NameObject("/Width"): NumberObject(4),
+            NameObject("/Height"): NumberObject(4),
+            NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+            NameObject("/BitsPerComponent"): NumberObject(8),
+        }
+    )
+    img_ref = writer._add_object(img_stream)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/XObject"): DictionaryObject({NameObject("/Im0"): img_ref})}
+    )
+    content = DecodedStreamObject()
+    content.set_data(b"q 200 0 0 200 50 50 cm /Im0 Do Q")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
 
 
 def _make_docx_bytes() -> bytes:

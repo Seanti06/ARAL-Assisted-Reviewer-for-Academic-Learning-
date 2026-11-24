@@ -444,9 +444,9 @@ def submit_quiz(request: Request, req: QuizSubmitRequest) -> QuizSubmitResponse:
 
     ordered_results = [preliminary[item.id] for item in session.items]
     clamped_elapsed = req.elapsed_seconds
-    if session.iat > 0:
+    if clamped_elapsed is not None and session.iat > 0:
         max_elapsed = max(1, int(time.time()) - session.iat + 5)
-        clamped_elapsed = min(req.elapsed_seconds, max_elapsed)
+        clamped_elapsed = min(clamped_elapsed, max_elapsed)
     analytics = evaluator.compute_analytics(ordered_results, elapsed_seconds=clamped_elapsed)
 
     completed_session = session.model_copy(update={"completed": True})

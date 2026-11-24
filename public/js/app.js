@@ -178,6 +178,13 @@
       const raw = sessionStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
+      if (saved && saved.expiresAt && Date.parse(saved.expiresAt) <= Date.now()) {
+        saved.sessionToken = null;
+        saved.expiresAt = null;
+        if (saved.step === "study") {
+          saved.step = saved.extracted ? "configure" : "landing";
+        }
+      }
       Object.assign(state, saved);
     } catch (_) {}
   }
@@ -1039,8 +1046,12 @@
         btn.type = "button";
         btn.className = "option-btn";
         if (savedAnswer === idx) btn.classList.add("is-selected");
-        if (feedback && savedAnswer === idx) {
-          btn.classList.add(feedback.is_correct ? "is-correct" : "is-incorrect");
+        if (feedback) {
+          if (savedAnswer === idx) {
+            btn.classList.add(feedback.is_correct ? "is-correct" : "is-incorrect");
+          } else if (!feedback.is_correct && opt === feedback.correct_answer) {
+            btn.classList.add("is-correct");
+          }
         }
         btn.innerHTML = `<span class="option-key">${letter}</span><span>${escapeHtml(opt)}</span>`;
         btn.addEventListener("click", () => {
@@ -1059,8 +1070,12 @@
         btn.type = "button";
         btn.className = "option-btn";
         if (savedAnswer === val) btn.classList.add("is-selected");
-        if (feedback && savedAnswer === val) {
-          btn.classList.add(feedback.is_correct ? "is-correct" : "is-incorrect");
+        if (feedback) {
+          if (savedAnswer === val) {
+            btn.classList.add(feedback.is_correct ? "is-correct" : "is-incorrect");
+          } else if (!feedback.is_correct && val === feedback.correct_answer) {
+            btn.classList.add("is-correct");
+          }
         }
         btn.innerHTML = `<span class="option-key">${idx === 0 ? "T" : "F"}</span><span>${val}</span>`;
         btn.addEventListener("click", () => {
@@ -1203,6 +1218,10 @@
 
   function renderNavigator() {
     const items = state.reviewer.items;
+    const isPractice = state.reviewer.study_mode === "practice";
+    document.querySelectorAll("#q-nav-legend .practice-only-legend").forEach((el) => {
+      el.classList.toggle("hidden", !isPractice);
+    });
     $("nav-answered-count").textContent = `${countAnswered()}/${items.length}`;
     const grid = $("q-nav-grid");
     grid.innerHTML = items
@@ -1212,7 +1231,12 @@
         const fb = state.practiceFeedback[item.id];
         let stateClass = "";
         if (fb) {
-          stateClass = fb.verdict === "correct" || fb.is_correct ? "is-correct" : "is-incorrect";
+          stateClass =
+            fb.verdict === "correct" || fb.is_correct
+              ? "is-correct"
+              : fb.verdict === "partial"
+              ? "is-partial"
+              : "is-incorrect";
         } else if (hasAns) {
           stateClass = "is-answered";
         }
@@ -1411,10 +1435,14 @@
         const idx = Number(e.key) - 1;
         if (idx < item.options.length) {
           state.answers[item.id] = idx;
+          delete state.practiceFeedback[item.id];
+          saveState();
           renderStudyView();
         }
       } else if (item.item_type === "true_false" && (e.key.toLowerCase() === "t" || e.key.toLowerCase() === "f")) {
         state.answers[item.id] = e.key.toLowerCase() === "t" ? "True" : "False";
+        delete state.practiceFeedback[item.id];
+        saveState();
         renderStudyView();
       }
     });
@@ -1614,7 +1642,7 @@
         <p class="review-detail"><strong>Your response:</strong> ${escapeHtml(item.user_answer_display)}</p>
         <p class="review-detail"><strong>Correct Answer:</strong> ${escapeHtml(item.model_answer || item.correct_answer)}</p>
         ${item.feedback ? `<p class="review-detail"><strong>AI Feedback:</strong> ${escapeHtml(item.feedback)}</p>` : ""}
-        <p class="review-detail"><strong>Explanation:</strong> ${escapeHtml(item.explanation)}</p>
+        ${state.showExplanations ? `<p class="review-detail"><strong>Explanation:</strong> ${escapeHtml(item.explanation)}</p>` : ""}
       </article>`
       )
       .join("");
