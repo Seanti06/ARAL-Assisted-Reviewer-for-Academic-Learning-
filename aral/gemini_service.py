@@ -629,16 +629,15 @@ def _sample_section_text(text: str, max_chars: int = 16_000) -> str:
         return f"{text[:half].strip()}\n\n{text[-half:].strip()}"
 
     total = len(blocks)
-    avg_len = sum(len(b) for b in blocks) / total
-    target_blocks = max(2, int(max_chars / max(80.0, avg_len + 2)))
-    if target_blocks >= total:
+    if total <= 24:
         indices = list(range(total))
     else:
+        target_blocks = min(total, max(12, max_chars // 450))
         indices = sorted(
             {round(i * (total - 1) / (target_blocks - 1)) for i in range(target_blocks)}
         )
 
-    per_block_cap = max(800, max_chars // max(2, min(len(indices), 8)))
+    per_block_cap = max(320, (max_chars - 2 * len(indices)) // max(1, len(indices)))
     picked: list[str] = []
     used_chars = 0
     for idx in indices:

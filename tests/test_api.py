@@ -371,6 +371,15 @@ def test_sample_section_text_covers_start_middle_and_end() -> None:
     assert "topic_15 " in sampled or "topic_16 " in sampled
     assert "topic_30 " in sampled
 
+    four_pages = "\n\n".join(
+        f"[Page {i}]\nChapter {i}: Core Subject {i}\n" + ("concept detail " * 190)
+        for i in range(1, 5)
+    )
+    sampled_4p = _sample_section_text(four_pages, max_chars=9_000)
+    assert len(sampled_4p) <= 9_000
+    for i in range(1, 5):
+        assert f"Chapter {i}: Core Subject {i}" in sampled_4p
+
 
 def test_sequential_multi_doc_queue_and_compact_density(monkeypatch: pytest.MonkeyPatch) -> None:
     from aral.gemini_service import _auto_targets_for_text
