@@ -235,8 +235,9 @@
 
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const controller = new AbortController();
-      const timeoutMs = options.timeoutMs || 65000;
+      const timeoutMs = options.timeoutMs || 70000;
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      const reqStartMs = Date.now();
       let response;
       try {
         const fetchOpts = { ...options, signal: controller.signal };
@@ -246,7 +247,8 @@
         response = await fetch(url, fetchOpts);
       } catch (err) {
         clearTimeout(timeoutId);
-        if (attempt < maxAttempts && (isTransientNetworkDrop(err) || (err && err.name === "AbortError"))) {
+        const elapsedMs = Date.now() - reqStartMs;
+        if (attempt < maxAttempts && isTransientNetworkDrop(err) && elapsedMs < 10000) {
           if (onResuming) onResuming();
           await new Promise((resolve) => setTimeout(resolve, 900));
           continue;

@@ -73,7 +73,6 @@ REVIEWER_SCHEMA: dict[str, Any] = {
                     "key_takeaway": {"type": "string"},
                     "bloom_level": {"type": "string", "enum": _BLOOM_ENUM},
                     "knowledge_dimension": {"type": "string", "enum": _KNOWLEDGE_ENUM},
-                    "bloom_rationale": {"type": "string"},
                     "chapter": {"type": "string"},
                     "topic": {"type": "string"},
                 },
@@ -93,6 +92,83 @@ REVIEWER_SCHEMA: dict[str, Any] = {
     },
     "required": ["title", "chapters", "items"],
 }
+
+
+def _build_reviewer_schema(request: GenerateRequest) -> dict[str, Any]:
+    """Build a lean method-specific JSON schema to cut output tokens and generation latency."""
+    method = request.method
+    if method == "mixed":
+        return REVIEWER_SCHEMA
+
+    allowed_types_map: dict[str, list[str]] = {
+        "multiple_choice": ["multiple_choice"],
+        "flashcards": ["flashcard"],
+        "true_false": ["true_false"],
+        "identification": ["identification"],
+        "fill_in_the_blanks": ["fill_in_the_blanks"],
+        "short_answer": ["short_answer", "create_task"] if request.include_create_tasks else ["short_answer"],
+    }
+    item_props: dict[str, Any] = {
+        "item_type": {"type": "string", "enum": allowed_types_map.get(method, _ITEM_TYPE_ENUM)},
+        "prompt": {"type": "string"},
+    }
+    req_fields = ["item_type", "prompt"]
+
+    if method == "multiple_choice":
+        item_props["options"] = {
+            "type": "array",
+            "description": "Exactly 4 balanced options (within 2-3 words of each other); never make the correct choice the longest.",
+            "items": {"type": "string"},
+        }
+        item_props["correct_option_index"] = {
+            "type": "integer",
+            "description": "0, 1, 2, or 3.",
+        }
+        req_fields.extend(["options", "correct_option_index"])
+    elif method == "true_false":
+        item_props["correct_answer"] = {"type": "string", "enum": ["True", "False"]}
+        req_fields.append("correct_answer")
+    elif method == "flashcards":
+        item_props["correct_answer"] = {"type": "string"}
+        item_props["key_takeaway"] = {"type": "string"}
+        req_fields.extend(["correct_answer", "key_takeaway"])
+    elif method in ("identification", "fill_in_the_blanks"):
+        item_props["correct_answer"] = {"type": "string"}
+        item_props["acceptable_answers"] = {"type": "array", "items": {"type": "string"}}
+        req_fields.extend(["correct_answer", "acceptable_answers"])
+    elif method == "short_answer":
+        item_props["correct_answer"] = {"type": "string"}
+        item_props["model_answer"] = {"type": "string"}
+        item_props["rubric_criteria"] = {"type": "array", "items": {"type": "string"}}
+        req_fields.extend(["correct_answer", "model_answer", "rubric_criteria"])
+
+    item_props.update(
+        {
+            "explanation": {"type": "string"},
+            "bloom_level": {"type": "string", "enum": _BLOOM_ENUM},
+            "knowledge_dimension": {"type": "string", "enum": _KNOWLEDGE_ENUM},
+            "chapter": {"type": "string"},
+            "topic": {"type": "string"},
+        }
+    )
+    req_fields.extend(["explanation", "bloom_level", "knowledge_dimension", "chapter", "topic"])
+
+    return {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "chapters": REVIEWER_SCHEMA["properties"]["chapters"],
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": item_props,
+                    "required": req_fields,
+                },
+            },
+        },
+        "required": ["title", "chapters", "items"],
+    }
 
 EVALUATION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -193,10 +269,10 @@ def _get_client(settings: Settings, client: Any | None = None) -> Any:
         raise ConfigError(
             "GEMINI_API_KEY is not configured on the server. Add it in Vercel Project Settings."
         )
-    # Give each HTTP call up to 24s in 1 attempt so 429s fast-fail cleanly onto the next model bucket.
+    # Allow up to 45s per HTTP hop with 1 attempt so 429s fast-fail (<1s) without cutting off 38-item outputs at 22s.
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options={"timeout": 24000, "retry_options": {"attempts": 1}},
+        http_options={"timeout": 45000, "retry_options": {"attempts": 1}},
     )
 
 
@@ -224,12 +300,12 @@ def _create_interaction_with_fallback(
     rate_limit_exc: Exception | None = None
     for idx, model_name in enumerate(candidates):
         elapsed = time.monotonic() - start_ts
-        remaining = (timeout_seconds - elapsed) if timeout_seconds is not None else 24.0
-        if idx > 0 and remaining < 4.5:
+        remaining = (timeout_seconds - elapsed) if timeout_seconds is not None else 36.0
+        if idx > 0 and remaining < 6.0:
             break
         has_fallback = idx < len(candidates) - 1
-        cap = 22.0 if has_fallback else 20.0
-        req_timeout = max(4.5, min(cap, remaining))
+        cap = 38.0 if has_fallback else 30.0
+        req_timeout = max(6.0, min(cap, remaining))
         try:
             return genai_client.interactions.create(
                 model=model_name,
@@ -554,6 +630,18 @@ def _prompt_tokens(prompt: str) -> set[str]:
     return {w for w in words if w not in _STOPWORDS}
 
 
+def _auto_targets_for_text(text: str) -> tuple[int, int]:
+    """Return (target_count, min_count) scaled to actual document length."""
+    words = len(text.split())
+    if words < 160:
+        target = max(8, min(15, words // 7))
+        return target, max(5, target - 3)
+    if words < 380:
+        target = max(18, min(28, words // 12))
+        return target, 16
+    return 38, 35
+
+
 def generate_reviewer(
     request: GenerateRequest,
     settings: Settings,
@@ -562,13 +650,15 @@ def generate_reviewer(
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
     """Call Google Gemini Interactions API to produce a validated, deduplicated reviewer set."""
     genai_client = _get_client(settings, client)
-    deadline = time.monotonic() + 52.0
+    deadline = time.monotonic() + 56.0
     configured = (settings.gemini_model or "").strip()
     gen_model = (
         _PRIMARY_MODEL
         if configured in ("", "gemini-4-hydrogen", "gemini-3.5-flash-lite")
         else configured
     )
+    active_schema = _build_reviewer_schema(request)
+    auto_target, min_auto_items = _auto_targets_for_text(request.source_text)
 
     use_parallel = request.auto_count and client is None
     if not use_parallel:
@@ -577,7 +667,7 @@ def generate_reviewer(
         ]
     else:
         parts = _split_source_chunks(request.source_text)
-        per_chunk_target = 40 if len(parts) == 1 else 18
+        per_chunk_target = auto_target if len(parts) == 1 else max(10, auto_target // 2)
         chunk_specs = [(p, per_chunk_target, "") for p in parts]
 
     def _call_chunk(spec: tuple[str, int, str], chunk_idx: int = 0) -> dict[str, Any]:
@@ -598,7 +688,7 @@ def generate_reviewer(
             gen_model,
             system_instruction=_GENERATION_SYSTEM_PROMPT,
             input_text=prompt_text,
-            schema=REVIEWER_SCHEMA,
+            schema=active_schema,
             timeout_seconds=max(6.0, deadline - time.monotonic()),
         )
         return _parse_json_output(interaction)
@@ -686,16 +776,16 @@ def generate_reviewer(
     for data in chunk_outputs:
         _add_unique_items(data.get("items") or [])
 
-    # If auto_count is enabled, below 35, and time budget remains, run one fast top-up pass.
-    if request.auto_count and len(items) < 35 and client is None and (deadline - time.monotonic()) >= 7.0:
-        needed = 35 - len(items)
+    # If auto_count is enabled, below min_auto_items, and time budget remains, run one fast top-up pass.
+    if request.auto_count and len(items) < min_auto_items and client is None and (deadline - time.monotonic()) >= 9.0:
+        needed = min_auto_items - len(items)
         existing_prompts = "\n".join(f"- {it.prompt}" for it in items[:60])
         followup_prompt = (
-            f"Generate {needed + 6} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"Generate {needed + 4} MORE distinct, non-redundant `{request.method}` reviewer items "
             f"from uncovered exam questions or handout/lecture notes in <study_material>.\n"
             f"Preserve any uncovered exam questions and their exact selections verbatim. Do NOT repeat, rephrase, or invent duplicates of any already-generated questions:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
-            f"<study_material>\n{request.source_text[:30_000]}\n</study_material>"
+            f"<study_material>\n{request.source_text[:24_000]}\n</study_material>"
         )
         try:
             extra_interaction = _create_interaction_with_fallback(
@@ -703,8 +793,8 @@ def generate_reviewer(
                 gen_model,
                 system_instruction=_GENERATION_SYSTEM_PROMPT,
                 input_text=followup_prompt,
-                schema=REVIEWER_SCHEMA,
-                timeout_seconds=max(5.0, deadline - time.monotonic()),
+                schema=active_schema,
+                timeout_seconds=max(6.0, deadline - time.monotonic()),
             )
             extra_data = _parse_json_output(extra_interaction)
             _add_unique_items(extra_data.get("items") or [])
