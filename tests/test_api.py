@@ -370,3 +370,146 @@ def test_sample_section_text_covers_start_middle_and_end() -> None:
     assert "topic_1 " in sampled
     assert "topic_15 " in sampled or "topic_16 " in sampled
     assert "topic_30 " in sampled
+
+
+def test_sequential_multi_doc_queue_and_compact_density(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aral.gemini_service import _auto_targets_for_text
+
+    # Compact 1-page study sheet (~210 words, 18 bullet definitions) must NOT be capped low
+    compact_one_page = "[Page 1]\n" + "\n".join(
+        f"- Term_{i}: Concise academic definition explaining core principle {i} in practice."
+        for i in range(1, 20)
+    )
+    target_1p, min_1p = _auto_targets_for_text(compact_one_page, queue_total_units=1)
+    assert target_1p >= 38
+    assert min_1p == 35
+
+    call_idx = 0
+
+    class _QueueFakeInteractions:
+        def create(self, **kwargs: Any) -> SimpleNamespace:
+            nonlocal call_idx
+            call_idx += 1
+            prompt = str(kwargs.get("input", ""))
+            if call_idx == 1:
+                batch_items = [
+                    {
+                        "item_type": "multiple_choice",
+                        "prompt": "What protocol operates at Layer 4 for reliable byte streams?",
+                        "options": ["TCP", "UDP", "ICMP", "ARP"],
+                        "correct_option_index": 0,
+                        "explanation": "TCP provides reliable connection-oriented transport.",
+                        "bloom_level": "Remember",
+                        "knowledge_dimension": "Factual",
+                        "chapter": "Doc 1: Transport Layer",
+                        "topic": "TCP",
+                    },
+                    {
+                        "item_type": "multiple_choice",
+                        "prompt": "How many packets complete a standard TCP handshake?",
+                        "options": ["Two packets", "Three packets", "Four packets", "Five packets"],
+                        "correct_option_index": 1,
+                        "explanation": "SYN, SYN-ACK, and ACK complete the 3-way handshake.",
+                        "bloom_level": "Understand",
+                        "knowledge_dimension": "Procedural",
+                        "chapter": "Doc 1: Transport Layer",
+                        "topic": "Handshake",
+                    },
+                ]
+                ch_name = "Doc 1: Transport Layer"
+            else:
+                assert "<already_covered_questions>" in prompt
+                batch_items = [
+                    # Intentional duplicate of Doc 1 item-1 — must be deduplicated!
+                    {
+                        "item_type": "multiple_choice",
+                        "prompt": "What protocol operates at Layer 4 for reliable byte streams?",
+                        "options": ["TCP", "UDP", "ICMP", "ARP"],
+                        "correct_option_index": 0,
+                        "explanation": "Duplicate check.",
+                        "bloom_level": "Remember",
+                        "knowledge_dimension": "Factual",
+                        "chapter": "Doc 1: Transport Layer",
+                        "topic": "TCP",
+                    },
+                    {
+                        "item_type": "multiple_choice",
+                        "prompt": "Which record maps a domain name to an IPv6 address?",
+                        "options": ["A record", "CNAME record", "AAAA record", "MX record"],
+                        "correct_option_index": 2,
+                        "explanation": "AAAA records map hostnames to 128-bit IPv6 addresses.",
+                        "bloom_level": "Remember",
+                        "knowledge_dimension": "Factual",
+                        "chapter": "Doc 2: Application DNS",
+                        "topic": "DNS Records",
+                    },
+                ]
+                ch_name = "Doc 2: Application DNS"
+
+            return SimpleNamespace(
+                output_text=json.dumps(
+                    {
+                        "title": "Computer Networks Handout",
+                        "chapters": [{"name": ch_name, "topics": ["Core"]}],
+                        "items": batch_items,
+                    }
+                )
+            )
+
+    fake_client = SimpleNamespace(interactions=_QueueFakeInteractions())
+    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key, **_: fake_client)
+
+    client = TestClient(app)
+    ext = client.post(
+        "/api/extract",
+        files=[
+            ("files", ("doc1.md", b"# Transport\nTCP uses a three-way handshake for reliable delivery across networks.", "text/markdown")),
+            ("files", ("doc2.md", b"# DNS\nAAAA records resolve domain names to 128-bit IPv6 network addresses.", "text/markdown")),
+        ],
+    )
+    assert ext.status_code == 200
+    docs = ext.json()["documents"]
+    assert len(docs) == 2
+    assert "=== SOURCE: doc1.md ===" in docs[0]["extracted_text"]
+    assert "=== SOURCE: doc2.md ===" in docs[1]["extracted_text"]
+
+    # Step 1 of sequential queue (Doc 1)
+    step1 = client.post(
+        "/api/generate",
+        json={
+            "source_text": docs[0]["extracted_text"],
+            "source_filenames": ["doc1.md"],
+            "method": "multiple_choice",
+            "study_mode": "exam",
+            "auto_count": True,
+            "is_final_chunk": False,
+            "queue_total_units": 2,
+            "total_uploaded_words": 40,
+        },
+    )
+    assert step1.status_code == 200
+    s1_data = step1.json()
+    assert len(s1_data["items"]) == 2
+    assert "correct_answer" not in json.dumps(s1_data["items"])
+
+    # Step 2 of sequential queue (Doc 2 appended to Step 1 token)
+    step2 = client.post(
+        "/api/generate",
+        json={
+            "source_text": docs[1]["extracted_text"],
+            "source_filenames": ["doc2.md"],
+            "method": "multiple_choice",
+            "study_mode": "exam",
+            "auto_count": True,
+            "append_to_token": s1_data["session_token"],
+            "is_final_chunk": True,
+            "queue_total_units": 2,
+            "total_uploaded_words": 40,
+        },
+    )
+    assert step2.status_code == 200
+    s2_data = step2.json()
+    # 2 from Doc 1 + 1 unique from Doc 2 (duplicate dropped) = 3 sequentially numbered items
+    assert [it["id"] for it in s2_data["items"]] == ["item-1", "item-2", "item-3"]
+    assert len(s2_data["chapters"]) == 2
+    assert "correct_answer" not in json.dumps(s2_data["items"])

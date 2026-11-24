@@ -66,11 +66,13 @@ class Settings:
     session_ttl_seconds: int = 14_400
     max_upload_bytes: int = 4 * 1024 * 1024
     max_files: int = 10
-    max_source_chars: int = 80_000
+    max_source_chars: int = 160_000
 
 
 def get_settings() -> Settings:
     """Read current environment variables dynamically for runtime and test isolation."""
+    if not os.getenv("VERCEL") and not os.getenv("PYTEST_CURRENT_TEST"):
+        load_dotenv(override=True)
     raw_ttl = os.getenv("SESSION_TTL_SECONDS", "14400").strip()
     try:
         ttl = int(raw_ttl)

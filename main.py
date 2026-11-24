@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import re
 import threading
 import time
@@ -241,22 +242,81 @@ async def extract_documents(request: Request, files: list[UploadFile] = File(...
 
 @app.post("/api/generate", response_model=GenerateResponse)
 def generate_study_reviewer(request: Request, payload: GenerateRequest) -> GenerateResponse:
-    _enforce_rate_limit(request, "generate", limit=8)
+    _enforce_rate_limit(request, "generate", limit=30)
     settings = get_settings()
-    title, chapters, items = gemini_service.generate_reviewer(payload, settings)
 
-    session = SessionPayload(
-        session_id=uuid.uuid4().hex[:12],
-        title=title,
-        method=payload.method,
-        study_mode=payload.study_mode,
-        difficulty=payload.difficulty,
-        source_filenames=payload.source_filenames,
-        source_excerpt=payload.source_text[:4000],
-        chapters=chapters,
-        items=items,
-        completed=False,
+    prev_session: SessionPayload | None = None
+    if payload.append_to_token:
+        prev_session = open_session(payload.append_to_token, settings.session_encryption_key)
+
+    title, new_chapters, new_items = gemini_service.generate_reviewer(
+        payload,
+        settings,
+        existing_items=prev_session.items if prev_session else None,
     )
+
+    if prev_session is not None:
+        merged_filenames = list(
+            dict.fromkeys([*prev_session.source_filenames, *payload.source_filenames])
+        )
+        chapter_map: dict[str, Any] = {ch.name.casefold(): ch for ch in prev_session.chapters}
+        merged_chapters = list(prev_session.chapters)
+        for ch in new_chapters:
+            key = ch.name.casefold()
+            if key in chapter_map:
+                existing_ch = chapter_map[key]
+                combined_topics = list(dict.fromkeys([*existing_ch.topics, *ch.topics]))
+                updated_ch = existing_ch.model_copy(update={"topics": combined_topics})
+                chapter_map[key] = updated_ch
+                merged_chapters = [
+                    updated_ch if c.name.casefold() == key else c for c in merged_chapters
+                ]
+            else:
+                chapter_map[key] = ch
+                merged_chapters.append(ch)
+
+        merged_items = [*prev_session.items, *new_items]
+        if payload.is_final_chunk and payload.randomize_order and len(merged_items) > 1:
+            random.shuffle(merged_items)
+        merged_items = [
+            item.model_copy(update={"id": f"item-{idx}"})
+            for idx, item in enumerate(merged_items, start=1)
+        ]
+
+        combined_excerpt = (
+            f"{prev_session.source_excerpt[:2400]}\n\n{payload.source_text[:1800]}".strip()
+        )[:4200]
+        final_title = (
+            prev_session.title
+            if prev_session.title and prev_session.title != "Study Reviewer"
+            else title
+        )
+        session = SessionPayload(
+            session_id=prev_session.session_id,
+            title=final_title,
+            method=prev_session.method,
+            study_mode=prev_session.study_mode,
+            difficulty=prev_session.difficulty,
+            source_filenames=merged_filenames,
+            source_excerpt=combined_excerpt,
+            chapters=merged_chapters,
+            items=merged_items,
+            completed=False,
+        )
+    else:
+        session = SessionPayload(
+            session_id=uuid.uuid4().hex[:12],
+            title=title,
+            method=payload.method,
+            study_mode=payload.study_mode,
+            difficulty=payload.difficulty,
+            source_filenames=payload.source_filenames,
+            source_excerpt=payload.source_text[:4000],
+            chapters=new_chapters,
+            items=new_items,
+            completed=False,
+        )
+
     token, expires_at = seal_session(
         session, settings.session_encryption_key, settings.session_ttl_seconds
     )

@@ -366,6 +366,8 @@ async def extract_uploaded_files(
                 warnings.append(warning)
 
             words = len(extracted.split()) if extracted else 0
+            usable = bool(extracted and not (ocr_required and words < 15))
+            doc_block = f"=== SOURCE: {display_name} ===\n{extracted}" if usable else ""
             doc_infos.append(
                 ExtractedDocInfo(
                     filename=display_name,
@@ -375,13 +377,14 @@ async def extract_uploaded_files(
                     page_or_slide_count=page_or_slide,
                     ocr_required=ocr_required,
                     detected_chapters=chapters,
+                    extracted_text=doc_block,
                     warning=warning,
                 )
             )
             all_chapters.extend(chapters)
 
-            if extracted and not (ocr_required and words < 15):
-                text_blocks.append(f"=== SOURCE: {display_name} ===\n{extracted}")
+            if usable:
+                text_blocks.append(doc_block)
 
     combined = "\n\n".join(text_blocks).strip()
     if len(combined.split()) < 15:
@@ -392,6 +395,19 @@ async def extract_uploaded_files(
     if len(combined) > max_chars:
         combined = combined[:max_chars].rsplit(" ", 1)[0].strip()
         truncated = True
+        per_doc_cap = max(4_000, max_chars // max(1, sum(1 for d in doc_infos if d.extracted_text)))
+        doc_infos = [
+            d.model_copy(
+                update={
+                    "extracted_text": (
+                        d.extracted_text[:per_doc_cap].rsplit(" ", 1)[0].strip()
+                        if len(d.extracted_text) > per_doc_cap
+                        else d.extracted_text
+                    )
+                }
+            )
+            for d in doc_infos
+        ]
         warnings.append(
             f"Combined study text exceeded {max_chars:,} characters and was trimmed to fit serverless limits."
         )

@@ -161,6 +161,7 @@ class ExtractedDocInfo(BaseModel):
     page_or_slide_count: int | None = None
     ocr_required: bool = False
     detected_chapters: list[str] = Field(default_factory=list)
+    extracted_text: str = ""
     warning: str | None = None
 
 
@@ -175,13 +176,17 @@ class ExtractResponse(BaseModel):
 
 
 class GenerateRequest(BaseModel):
-    source_text: str = Field(..., min_length=40, max_length=120_000)
+    source_text: str = Field(..., min_length=20, max_length=160_000)
     source_filenames: list[str] = Field(default_factory=list, max_length=10)
     method: ReviewMethod
     study_mode: StudyMode = "practice"
     difficulty: DifficultyLevel = "mixed"
     question_count: int = Field(default=35, ge=3, le=500)
     auto_count: bool = True
+    append_to_token: str | None = None
+    is_final_chunk: bool = True
+    queue_total_units: int = Field(default=1, ge=1, le=30)
+    total_uploaded_words: int | None = Field(default=None, ge=0)
     bloom_levels: list[BloomLevel] = Field(default_factory=lambda: list(BLOOM_LEVELS))
     bloom_distribution: dict[BloomLevel, int] | None = None
     knowledge_dimensions: list[KnowledgeDimension] = Field(
@@ -302,7 +307,7 @@ class QuizSubmitRequest(BaseModel):
     @field_validator("answers")
     @classmethod
     def validate_answers_bounds(cls, value: dict[str, Any]) -> dict[str, Any]:
-        if len(value) > 150:
+        if len(value) > 500:
             raise ValueError("Too many answer entries in submission.")
         bounded: dict[str, Any] = {}
         for k, v in value.items():
@@ -407,7 +412,7 @@ class ClearSessionRequest(BaseModel):
 
 class RetryIncorrectRequest(BaseModel):
     session_token: str = Field(..., min_length=10)
-    incorrect_item_ids: list[str] = Field(..., min_length=1, max_length=150)
+    incorrect_item_ids: list[str] = Field(..., min_length=1, max_length=500)
 
 
 class ClearSessionResponse(BaseModel):
