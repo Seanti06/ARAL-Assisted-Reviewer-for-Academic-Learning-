@@ -756,7 +756,7 @@ def _prompt_tokens(prompt: str) -> set[str]:
 
 
 def _auto_targets_for_text(text: str, *, queue_total_units: int = 1) -> tuple[int, int]:
-    """Return (target_count, min_count) budgeted across uploaded documents so total runtime stays <=30s."""
+    """Return (target_count, min_count) maximized for content density while keeping >=35 overall."""
     clean_body = re.sub(r"(?m)^(?:=== SOURCE: [^\n]+ ===|\[Page\s+\d+\]|Slide\s+\d+:?)\s*", "", text)
     words = len(clean_body.split())
     info_lines = sum(1 for ln in clean_body.splitlines() if len(ln.strip()) >= 12)
@@ -764,28 +764,29 @@ def _auto_targets_for_text(text: str, *, queue_total_units: int = 1) -> tuple[in
     dense_markers = len(
         re.findall(r"(?m)(?:^\s*[-•*]\s+\S+|^\s*[A-Za-z0-9][^:\n]{1,55}:\s+\S+|\|)", clean_body)
     )
-    estimated_concepts = max(words // 18, int(info_lines * 0.85), dense_markers, exam_stems)
+    estimated_concepts = max(words // 16, int(info_lines * 0.9), dense_markers, exam_stems)
 
     if queue_total_units <= 1:
         if words >= 180 or estimated_concepts >= 16:
-            return 38, 35
-        target = max(8, min(22, max(words // 6, info_lines * 2, dense_markers)))
+            target = min(52, max(40, exam_stems, min(50, estimated_concepts)))
+            return target, 35
+        target = max(8, min(26, max(words // 6, info_lines * 2, dense_markers)))
         return target, max(5, target - 3)
 
-    # Divide total 38-42 question budget proportionally across N uploaded documents so all N finish <=30s.
-    per_doc_share = max(8, min(21, (40 + queue_total_units - 1) // queue_total_units))
-    if words < 120 and estimated_concepts < 10:
-        small_target = max(6, min(per_doc_share, max(words // 6, info_lines * 2, dense_markers)))
-        return small_target, max(4, small_target - 2)
-    return per_doc_share, max(6, per_doc_share - 3)
+    # Multi-document uploads: generate deeply per document (~26-36 each) so total scales with content.
+    if words >= 150 or estimated_concepts >= 12:
+        per_doc_target = min(36, max(28, exam_stems, min(35, estimated_concepts)))
+        return per_doc_target, max(22, per_doc_target - 6)
+    small_target = max(10, min(22, max(words // 5, info_lines * 2, dense_markers)))
+    return small_target, max(7, small_target - 3)
 
 
 def _char_budget_for_queue(queue_total_units: int) -> int:
     if queue_total_units <= 1:
-        return 12_500
+        return 14_000
     if queue_total_units == 2:
-        return 9_000
-    return max(4_500, 18_000 // queue_total_units)
+        return 11_000
+    return max(6_500, 24_000 // queue_total_units)
 
 
 def _time_budgets_for_queue(queue_total_units: int) -> tuple[float, float]:
@@ -826,7 +827,7 @@ def generate_reviewer(
     client: Any | None = None,
     existing_items: list[SecretReviewerItem] | None = None,
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
-    """Sequentially process each uploaded document inside the backend within a ~29s total budget."""
+    """Process uploaded documents across independent model quota buckets within a ~29s total budget."""
     genai_client = _get_client(settings, client)
     doc_blocks = _extract_document_blocks(request.source_text) if (request.auto_count and client is None) else [request.source_text.strip()]
     total_units = max(request.queue_total_units, len(doc_blocks))
@@ -838,6 +839,7 @@ def generate_reviewer(
         if configured in ("", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
         else configured
     )
+    model_rotation = [gen_model, *[m for m in _FALLBACK_MODELS if m != gen_model]]
     active_schema = _build_reviewer_schema(request)
     prior_items = list(existing_items or [])
     char_cap = _char_budget_for_queue(total_units)
@@ -875,101 +877,161 @@ def generate_reviewer(
         seen_token_sets.append(tokens)
         return False
 
-    parsed_titles: list[str] = []
-    last_exc: Exception | None = None
-    any_succeeded = False
+    def _run_doc(idx: int, doc_block: str, budget_sec: float, cap_sec: float) -> dict[str, Any]:
+        sampled_material = _sample_section_text(doc_block, max_chars=char_cap)
+        if request.auto_count and client is None:
+            target_n, _ = _auto_targets_for_text(doc_block, queue_total_units=total_units)
+            doc_req = request.model_copy(
+                update={"source_text": sampled_material, "question_count": target_n, "auto_count": False}
+            )
+        else:
+            doc_req = request.model_copy(update={"source_text": sampled_material})
+        prompt_text = _build_generation_prompt(doc_req)
+        if prior_items:
+            covered_block = "\n".join(f"- {it.prompt}" for it in prior_items[-35:])
+            prompt_text = (
+                "SEQUENTIAL DOCUMENT QUEUE: Earlier documents already covered these questions. "
+                "Generate questions strictly from the current <study_material> without repeating these:\n"
+                f"<already_covered_questions>\n{covered_block}\n</already_covered_questions>\n\n"
+                f"{prompt_text}"
+            )
+        # Assign each parallel document to a distinct model quota bucket to prevent 2-way 429 bursts.
+        doc_primary = model_rotation[idx % len(model_rotation)]
+        interaction = _create_interaction_with_fallback(
+            genai_client,
+            doc_primary,
+            system_instruction=_GENERATION_SYSTEM_PROMPT,
+            input_text=prompt_text,
+            schema=active_schema,
+            timeout_seconds=budget_sec,
+            per_attempt_cap=cap_sec,
+        )
+        return _parse_json_output(interaction)
 
-    doc_weights = [max(1, min(len(b), char_cap)) for b in doc_blocks]
+    doc_outputs: list[dict[str, Any]] = []
+    last_exc: Exception | None = None
+    any_timed_out = False
 
     try:
-        for idx, doc_block in enumerate(doc_blocks):
-            rem_time = overall_deadline - time.monotonic()
-            if idx > 0 and rem_time < 5.0:
-                break
-
-            doc_budget, attempt_cap = _allocate_doc_budget(
-                rem_time, doc_weights[idx], sum(doc_weights[idx:])
-            )
-
-            sampled_material = _sample_section_text(doc_block, max_chars=char_cap)
-            if request.auto_count and client is None:
-                target_n, _ = _auto_targets_for_text(doc_block, queue_total_units=total_units)
-                doc_req = request.model_copy(
-                    update={"source_text": sampled_material, "question_count": target_n, "auto_count": False}
-                )
-            else:
-                doc_req = request.model_copy(update={"source_text": sampled_material})
-
-            prompt_text = _build_generation_prompt(doc_req)
-            covered_so_far = [it.prompt for it in (*prior_items, *items)][-35:]
-            if covered_so_far:
-                covered_block = "\n".join(f"- {p}" for p in covered_so_far)
-                prompt_text = (
-                    "SEQUENTIAL DOCUMENT QUEUE: Earlier documents already covered these questions. "
-                    "Generate questions strictly from the current <study_material> without repeating these:\n"
-                    f"<already_covered_questions>\n{covered_block}\n</already_covered_questions>\n\n"
-                    f"{prompt_text}"
-                )
-
+        if len(doc_blocks) == 1:
+            rem_time = max(6.0, overall_deadline - time.monotonic())
+            doc_outputs.append(_run_doc(0, doc_blocks[0], rem_time, min(22.0, rem_time * 0.85)))
+        else:
+            # Run up to 3 uploaded documents concurrently on separate model buckets so all finish <=30s.
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(doc_blocks)))
             try:
-                interaction = _create_interaction_with_fallback(
-                    genai_client,
-                    gen_model,
-                    system_instruction=_GENERATION_SYSTEM_PROMPT,
-                    input_text=prompt_text,
-                    schema=active_schema,
-                    timeout_seconds=doc_budget,
-                    per_attempt_cap=attempt_cap,
+                per_doc_budget = max(10.0, overall_deadline - time.monotonic() - 1.5)
+                per_attempt_cap = min(19.0, per_doc_budget * 0.78)
+                futures = [
+                    pool.submit(_run_doc, idx, blk, per_doc_budget, per_attempt_cap)
+                    for idx, blk in enumerate(doc_blocks)
+                ]
+                done, pending = concurrent.futures.wait(
+                    futures, timeout=max(6.0, overall_deadline - time.monotonic())
                 )
-                parsed_out = _parse_json_output(interaction)
-                any_succeeded = True
-            except ConfigError:
-                raise
-            except Exception as exc:
-                last_exc = exc
-                print(f"[ARAL backend doc queue {idx + 1}/{len(doc_blocks)} failed] err={exc}")
+                any_timed_out = bool(pending)
+                for fut in futures:
+                    if fut not in done:
+                        continue
+                    try:
+                        doc_outputs.append(fut.result())
+                    except ConfigError:
+                        raise
+                    except Exception as exc:
+                        last_exc = exc
+                        print(f"[ARAL parallel doc failed] err={exc}")
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+
+        if not doc_outputs and not prior_items:
+            raise _friendly_gemini_error(last_exc, timed_out=any_timed_out)
+    except (ConfigError, GeminiServiceError):
+        raise
+    except Exception as exc:
+        print(f"[ARAL generation error] {exc}")
+        raise _friendly_gemini_error(exc) from exc
+
+    parsed_titles: list[str] = []
+    for parsed_out in doc_outputs:
+        t_cand = str(parsed_out.get("title") or "").strip()
+        if t_cand:
+            parsed_titles.append(t_cand)
+
+        local_chapter_names: list[str] = []
+        for ch in parsed_out.get("chapters") or []:
+            if isinstance(ch, dict) and str(ch.get("name", "")).strip():
+                ch_name = str(ch["name"]).strip()
+                local_chapter_names.append(ch_name)
+                ch_topics = [str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()]
+                key = ch_name.casefold()
+                if key not in seen_chapters:
+                    seen_chapters[key] = len(chapters)
+                    chapters.append(ChapterSummary(name=ch_name, topics=ch_topics))
+                else:
+                    pos = seen_chapters[key]
+                    merged_t = list(dict.fromkeys([*chapters[pos].topics, *ch_topics]))
+                    chapters[pos] = chapters[pos].model_copy(update={"topics": merged_t})
+
+        for raw_item in parsed_out.get("items") or []:
+            if not isinstance(raw_item, dict):
                 continue
+            parsed = _normalize_generated_item(
+                raw_item,
+                len(prior_items) + len(items) + 1,
+                request,
+                chapter_names=local_chapter_names,
+            )
+            if parsed is None:
+                continue
+            if not _is_redundant(parsed.prompt):
+                items.append(parsed)
 
-            t_cand = str(parsed_out.get("title") or "").strip()
-            if t_cand:
-                parsed_titles.append(t_cand)
-
-            local_chapter_names: list[str] = []
-            for ch in parsed_out.get("chapters") or []:
-                if isinstance(ch, dict) and str(ch.get("name", "")).strip():
-                    ch_name = str(ch["name"]).strip()
-                    local_chapter_names.append(ch_name)
-                    ch_topics = [str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()]
-                    key = ch_name.casefold()
-                    if key not in seen_chapters:
-                        seen_chapters[key] = len(chapters)
-                        chapters.append(ChapterSummary(name=ch_name, topics=ch_topics))
-                    else:
-                        pos = seen_chapters[key]
-                        merged_t = list(dict.fromkeys([*chapters[pos].topics, *ch_topics]))
-                        chapters[pos] = chapters[pos].model_copy(update={"topics": merged_t})
-
-            for raw_item in parsed_out.get("items") or []:
+    # Guarantee >=35 items whenever total uploaded material supports it and time remains.
+    overall_words = request.total_uploaded_words or len(
+        re.sub(r"(?m)^(?:=== SOURCE: [^\n]+ ===|\[Page\s+\d+\]|Slide\s+\d+:?)\s*", "", request.source_text).split()
+    )
+    if (
+        request.auto_count
+        and request.is_final_chunk
+        and overall_words >= 180
+        and (len(prior_items) + len(items)) < 35
+        and client is None
+        and (overall_deadline - time.monotonic()) >= 8.0
+    ):
+        needed = 35 - (len(prior_items) + len(items))
+        existing_prompts = "\n".join(f"- {it.prompt}" for it in (*prior_items, *items)[-50:])
+        followup_prompt = (
+            f"Generate {needed + 5} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"from uncovered concepts in <study_material>. Do NOT repeat these:\n"
+            f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
+            f"<study_material>\n{_sample_section_text(request.source_text, max_chars=12_000)}\n</study_material>"
+        )
+        try:
+            rem = max(5.0, overall_deadline - time.monotonic())
+            extra_interaction = _create_interaction_with_fallback(
+                genai_client,
+                gen_model,
+                system_instruction=_GENERATION_SYSTEM_PROMPT,
+                input_text=followup_prompt,
+                schema=active_schema,
+                timeout_seconds=rem,
+                per_attempt_cap=min(14.0, rem * 0.85),
+            )
+            extra_data = _parse_json_output(extra_interaction)
+            extra_ch_names = [c.name for c in chapters]
+            for raw_item in extra_data.get("items") or []:
                 if not isinstance(raw_item, dict):
                     continue
                 parsed = _normalize_generated_item(
                     raw_item,
                     len(prior_items) + len(items) + 1,
                     request,
-                    chapter_names=local_chapter_names,
+                    chapter_names=extra_ch_names,
                 )
-                if parsed is None:
-                    continue
-                if not _is_redundant(parsed.prompt):
+                if parsed is not None and not _is_redundant(parsed.prompt):
                     items.append(parsed)
-
-        if not any_succeeded and not prior_items:
-            raise _friendly_gemini_error(last_exc)
-    except (ConfigError, GeminiServiceError):
-        raise
-    except Exception as exc:
-        print(f"[ARAL generation error] {exc}")
-        raise _friendly_gemini_error(exc) from exc
+        except Exception as exc:
+            print(f"[ARAL top-up skipped] err={exc}")
 
     if len(items) < 1 and not prior_items:
         raise GeminiServiceError(

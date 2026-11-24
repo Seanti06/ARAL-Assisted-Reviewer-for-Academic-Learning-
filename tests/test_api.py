@@ -594,12 +594,11 @@ def test_backend_internal_multi_doc_queue_and_ratelimit_mapping(monkeypatch: pyt
     mapped = _friendly_gemini_error(RateLimitError("Too many requests"))
     assert "busy right now" in mapped.message
 
-    calls: list[str] = []
+    calls: list[dict[str, Any]] = []
 
     class _BackendQueueFake:
         def create(self, **kwargs: Any) -> SimpleNamespace:
-            prompt = str(kwargs.get("input", ""))
-            calls.append(prompt)
+            calls.append(kwargs)
             idx = len(calls)
             q_text = (
                 "How does TCP sliding window regulate segment transmission?"
@@ -648,7 +647,7 @@ def test_backend_internal_multi_doc_queue_and_ratelimit_mapping(monkeypatch: pyt
     )
     assert res.status_code == 200
     assert len(calls) == 2
-    assert "<already_covered_questions>" in calls[1]
+    assert calls[0]["model"] != calls[1]["model"]
     body = res.json()
     assert len(body["items"]) == 2
     assert body["items"][0]["chapter"] == "Chapter 1"
