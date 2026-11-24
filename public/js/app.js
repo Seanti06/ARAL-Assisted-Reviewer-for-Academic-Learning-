@@ -677,96 +677,15 @@
     return Math.max(35, Math.round(words / 65));
   }
 
-  function splitTextIntoContentSegments(rawText, maxChars = 12000) {
-    const trimmed = String(rawText || "").trim();
-    if (!trimmed) return [];
-    if (trimmed.length <= maxChars) return [trimmed];
-
-    const headerMatch = trimmed.match(/^(=== SOURCE: [^\n]+ ===)\s*/);
-    const header = headerMatch ? headerMatch[1] : "";
-    const body = headerMatch ? trimmed.slice(headerMatch[0].length) : trimmed;
-
-    let paragraphs = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-    if (paragraphs.length <= 1) {
-      paragraphs = body.split(/\n/).map((p) => p.trim()).filter(Boolean);
-    }
-
-    const segments = [];
-    let current = [];
-    let currentLen = header ? header.length + 2 : 0;
-
-    for (let para of paragraphs) {
-      while (para.length > maxChars - 200) {
-        let cut = para.lastIndexOf(" ", maxChars - 200);
-        if (cut <= 0) cut = maxChars - 200;
-        const piece = para.slice(0, cut).trim();
-        if (current.length) {
-          const joined = current.join("\n\n");
-          segments.push(header ? `${header}\n${joined}` : joined);
-          current = [];
-          currentLen = header ? header.length + 2 : 0;
-        }
-        segments.push(header ? `${header}\n${piece}` : piece);
-        para = para.slice(cut).trim();
-      }
-      if (!para) continue;
-      if (current.length && currentLen + para.length + 2 > maxChars) {
-        const joined = current.join("\n\n");
-        segments.push(header ? `${header}\n${joined}` : joined);
-        current = [para];
-        currentLen = (header ? header.length + 2 : 0) + para.length;
-      } else {
-        current.push(para);
-        currentLen += para.length + 2;
-      }
-    }
-    if (current.length) {
-      const joined = current.join("\n\n");
-      segments.push(header ? `${header}\n${joined}` : joined);
-    }
-    return segments.length ? segments : [trimmed];
-  }
-
-  function buildSequentialUnits(extracted) {
-    const units = [];
-    const docs = (extracted && extracted.documents) || [];
-    const docsWithText = docs.filter((d) => d && d.extracted_text && d.extracted_text.trim().length >= 20);
-
-    if (docsWithText.length > 0) {
-      docsWithText.forEach((doc) => {
-        units.push({ filename: doc.filename, label: doc.filename, text: doc.extracted_text.trim() });
-      });
-      return units;
-    }
-
-    // Fallback for older sessionStorage state without per-doc extracted_text
-    const rawBlocks = String((extracted && extracted.combined_text) || "")
-      .split(/(?=^=== SOURCE: )/m)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    rawBlocks.forEach((blk, blkIdx) => {
-      const m = blk.match(/^=== SOURCE: ([^\n]+?) ===/);
-      const fname = m ? m[1].trim() : (docs[blkIdx] && docs[blkIdx].filename) || `Document ${blkIdx + 1}`;
-      units.push({ filename: fname, label: fname, text: blk });
-    });
-    return units;
-  }
-
   function updateConfigSummary() {
     const diffEl = document.querySelector('input[name="difficulty"]:checked');
     const diff = diffEl ? diffEl.value : "medium";
     const modeEl = document.querySelector('input[name="study_mode"]:checked');
     const mode = state.method === "flashcards" ? "Flip Cards" : modeEl && modeEl.value === "exam" ? "Exam" : "Practice";
-    const units = state.extracted ? buildSequentialUnits(state.extracted) : [];
-    const docCount = units.length || 1;
-    const coverageLabel =
-      docCount > 1
-        ? `Document Queue (${docCount} docs · <=30s)`
-        : "Full document (35+)";
 
     $("config-summary-box").innerHTML = `
       <dt>Method</dt><dd>${escapeHtml(METHOD_LABELS[state.method] || state.method)}</dd>
-      <dt>Coverage</dt><dd>${escapeHtml(coverageLabel)}</dd>
+      <dt>Questions</dt><dd>Full document (35+)</dd>
       <dt>Difficulty</dt><dd>${escapeHtml(DIFFICULTY_LABELS[diff] || diff)}</dd>
       <dt>Study Mode</dt><dd>${escapeHtml(mode)}</dd>
     `;
@@ -797,120 +716,61 @@
 
   let isGenerating = false;
 
-  async function runGeneration(queueOrPayload) {
+  async function runGeneration(payload) {
     if (isGenerating) return;
     isGenerating = true;
-
-    let queueJob = queueOrPayload;
-    if (!queueJob || !Array.isArray(queueJob.units)) {
-      const fallbackUnits = state.extracted ? buildSequentialUnits(state.extracted) : [];
-      queueJob = {
-        units: fallbackUnits.length
-          ? fallbackUnits
-          : [
-              {
-                filename: (queueOrPayload && queueOrPayload.source_filenames && queueOrPayload.source_filenames[0]) || "Document",
-                label: (queueOrPayload && queueOrPayload.source_filenames && queueOrPayload.source_filenames[0]) || "Document",
-                text: (queueOrPayload && queueOrPayload.source_text) || "",
-              },
-            ],
-        baseConfig: queueOrPayload || state.lastGeneratePayload,
-        completedIndex: 0,
-        runningToken: null,
-        latestReviewer: null,
-      };
-    }
-
-    state.generationQueue = queueJob;
+    state.lastGeneratePayload = payload;
+    state.generationQueue = null;
     state.pendingGeneration = true;
     saveState();
     goToStep("generate");
-
-    const totalUnits = queueJob.units.length;
-    const totalUploadedWords = Number((state.extracted && state.extracted.total_words) || 0);
+    $("generating-status").textContent = "Analyzing your study material and preparing your questions...";
     $("gen-error-panel").classList.add("hidden");
     $("gen-complete-panel").classList.add("hidden");
     $("gen-skeleton").classList.remove("hidden");
+    $("gen-progress-bar").style.width = "38%";
+    $("gen-progress-pct").textContent = "In Progress";
+    setGenerationStageState(3, false);
 
     if (genStageTimer) clearInterval(genStageTimer);
+    const genStartMs = Date.now();
+    genStageTimer = setInterval(() => {
+      const elapsedSec = (Date.now() - genStartMs) / 1000;
+      const visualStage = elapsedSec < 4 ? 3 : elapsedSec < 10 ? 4 : 5;
+      setGenerationStageState(visualStage, false);
+      $("gen-progress-bar").style.width = `${Math.min(92, Math.round(38 + elapsedSec * 2.1))}%`;
+    }, 800);
 
     try {
-      for (let idx = queueJob.completedIndex || 0; idx < totalUnits; idx += 1) {
-        const unit = queueJob.units[idx];
-        const prevItemCount =
-          queueJob.latestReviewer && Array.isArray(queueJob.latestReviewer.items)
-            ? queueJob.latestReviewer.items.length
-            : 0;
-
-        const basePct = Math.round((idx / totalUnits) * 86) + 10;
-        const nextPctCeiling = Math.round(((idx + 1) / totalUnits) * 86) + 8;
-        $("gen-progress-bar").style.width = `${basePct}%`;
-        $("gen-progress-pct").textContent = totalUnits > 1 ? `Doc ${idx + 1} / ${totalUnits}` : "In Progress";
-        $("generating-status").textContent =
-          totalUnits > 1
-            ? `Document ${idx + 1} of ${totalUnits}: Parsing "${unit.label}"${prevItemCount ? ` (${prevItemCount} questions ready)` : ""}...`
-            : `Parsing "${unit.label}" and preparing your questions...`;
-
-        setGenerationStageState(idx === 0 ? 3 : 4, false);
-        const unitStartMs = Date.now();
-        if (genStageTimer) clearInterval(genStageTimer);
-        genStageTimer = setInterval(() => {
-          const elapsedSec = (Date.now() - unitStartMs) / 1000;
-          const visualStage = elapsedSec < 3 ? 3 : elapsedSec < 8 ? 4 : 5;
-          setGenerationStageState(visualStage, false);
-          const creep = Math.min(nextPctCeiling, Math.round(basePct + elapsedSec * (totalUnits > 1 ? 2.2 : 3.2)));
-          $("gen-progress-bar").style.width = `${creep}%`;
-        }, 500);
-
-        const stepPayload = {
-          ...queueJob.baseConfig,
-          source_text: unit.text,
-          source_filenames: [unit.filename],
-          append_to_token: queueJob.runningToken,
-          is_final_chunk: idx === totalUnits - 1,
-          queue_total_units: totalUnits,
-          total_uploaded_words: totalUploadedWords,
-        };
-
-        const stepTimeoutMs = totalUnits > 1 ? 24000 : 31000;
-        const data = await apiJson("/api/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(stepPayload),
-          timeoutMs: stepTimeoutMs,
-          retryOnDrop: true,
-          onResuming: () => {
-            $("generating-status").textContent = `Tab returned — resuming document ${idx + 1} of ${totalUnits}...`;
-          },
-        });
-
-        queueJob.runningToken = data.session_token;
-        queueJob.latestReviewer = data;
-        queueJob.completedIndex = idx + 1;
-        state.generationQueue = queueJob;
-        saveState();
-      }
+      const data = await apiJson("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        timeoutMs: 34000,
+        retryOnDrop: true,
+        onResuming: () => {
+          $("generating-status").textContent = "Tab returned — resuming reviewer generation...";
+        },
+      });
 
       if (genStageTimer) clearInterval(genStageTimer);
-      const finalData = queueJob.latestReviewer;
       setGenerationStageState(7, true);
       $("gen-progress-bar").style.width = "100%";
       $("gen-progress-pct").textContent = "100%";
       $("gen-skeleton").classList.add("hidden");
       const completeMsgEl = document.querySelector("#gen-complete-panel .complete-msg");
-      if (completeMsgEl && finalData && Array.isArray(finalData.items)) {
-        completeMsgEl.textContent = `Your reviewer is ready — ${finalData.items.length} questions generated!`;
+      if (completeMsgEl) {
+        completeMsgEl.textContent = "Your personalized reviewer is ready!";
       }
       $("gen-complete-panel").classList.remove("hidden");
 
       state.pendingGeneration = false;
-      state.generationQueue = null;
-      state.sessionToken = finalData.session_token;
-      state.expiresAt = finalData.expires_at;
-      state.reviewer = finalData;
-      state.originalReviewer = finalData;
+      state.sessionToken = data.session_token;
+      state.expiresAt = data.expires_at;
+      state.reviewer = data;
+      state.originalReviewer = data;
       state.currentIndex = 0;
-      state.fcOrder = finalData.items.map((_, i) => i);
+      state.fcOrder = data.items.map((_, i) => i);
       state.fcDifficultOnly = false;
       state.answers = {};
       state.flagged = {};
@@ -924,21 +784,13 @@
       state.isRetrySession = false;
       state.analytics = null;
       saveState();
-      showToast(`Reviewer generated (${finalData.items.length} questions)!`, "success");
+      showToast("Reviewer generated successfully!", "success");
     } catch (err) {
       if (genStageTimer) clearInterval(genStageTimer);
       state.pendingGeneration = false;
       saveState();
       $("gen-skeleton").classList.add("hidden");
-      const doneSteps = queueJob.completedIndex || 0;
-      const savedCount =
-        queueJob.latestReviewer && Array.isArray(queueJob.latestReviewer.items)
-          ? queueJob.latestReviewer.items.length
-          : 0;
-      $("gen-error-text").textContent =
-        doneSteps > 0
-          ? `${err.message} (${doneSteps} of ${totalUnits} queue steps & ${savedCount} questions are saved — click Retry Generation to continue right where it left off.)`
-          : err.message;
+      $("gen-error-text").textContent = err.message;
       $("gen-error-panel").classList.remove("hidden");
     } finally {
       isGenerating = false;
@@ -954,13 +806,6 @@
       return;
     }
 
-    const units = buildSequentialUnits(state.extracted);
-    if (!units.length) {
-      showAlert("No readable document content found to generate from.");
-      goToStep("upload");
-      return;
-    }
-
     const count = computeAutoQuestionCount();
     const diffEl = document.querySelector('input[name="difficulty"]:checked');
     const difficulty = diffEl ? diffEl.value : "medium";
@@ -970,7 +815,9 @@
     state.showExplanations = $("show-explanations").checked;
     state.randomizeOrder = $("randomize-order").checked;
 
-    const baseConfig = {
+    const payload = {
+      source_text: state.extracted.combined_text,
+      source_filenames: state.extracted.documents.map((d) => d.filename),
       method: state.method,
       study_mode: studyMode,
       difficulty,
@@ -984,16 +831,7 @@
       randomize_order: state.randomizeOrder,
     };
 
-    state.lastGeneratePayload = baseConfig;
-    const queueJob = {
-      units,
-      baseConfig,
-      completedIndex: 0,
-      runningToken: null,
-      latestReviewer: null,
-    };
-
-    await runGeneration(queueJob);
+    await runGeneration(payload);
   }
 
   function initConfigureStep() {
@@ -1003,8 +841,7 @@
 
     $("configure-form").addEventListener("submit", handleGenerate);
     $("gen-retry-btn").addEventListener("click", () => {
-      if (state.generationQueue) runGeneration(state.generationQueue);
-      else if (state.lastGeneratePayload) runGeneration(state.lastGeneratePayload);
+      if (state.lastGeneratePayload) runGeneration(state.lastGeneratePayload);
     });
     $("gen-back-btn").addEventListener("click", () => goToStep("configure"));
     $("gen-start-study-btn").addEventListener("click", () => goToStep("study"));

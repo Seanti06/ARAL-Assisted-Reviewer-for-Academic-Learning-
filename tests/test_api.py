@@ -567,3 +567,76 @@ def test_compact_wire_schema_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(data["items"]) == 1
     assert data["items"][0]["chapter"] == "Chapter 1: ITIL Service Value System"
     assert data["items"][0]["options"][0] == "Incident Management"
+
+
+def test_backend_internal_multi_doc_queue_and_ratelimit_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aral.gemini_service import _FALLBACK_MODELS, _friendly_gemini_error
+
+    assert "gemini-4-hydrogen" not in _FALLBACK_MODELS
+    assert "gemini-4-argon" not in _FALLBACK_MODELS
+
+    class RateLimitError(Exception):
+        status_code = 429
+
+    mapped = _friendly_gemini_error(RateLimitError("Too many requests"))
+    assert "busy right now" in mapped.message
+
+    calls: list[str] = []
+
+    class _BackendQueueFake:
+        def create(self, **kwargs: Any) -> SimpleNamespace:
+            prompt = str(kwargs.get("input", ""))
+            calls.append(prompt)
+            idx = len(calls)
+            q_text = (
+                "How does TCP sliding window regulate segment transmission?"
+                if idx == 1
+                else "How do DNS AAAA resource records map IPv6 hostnames?"
+            )
+            return SimpleNamespace(
+                output_text=json.dumps(
+                    {
+                        "title": "Combined Course Reviewer",
+                        "chapters": [{"name": f"Chapter {idx}", "topics": [f"Topic {idx}"]}],
+                        "items": [
+                            {
+                                "q": q_text,
+                                "o": ["Choice A", "Choice B", "Choice C", "Choice D"],
+                                "a": 0,
+                                "e": "Grounded in document.",
+                                "b": "Understand",
+                                "k": "Conceptual",
+                                "c": 0,
+                                "t": f"Topic {idx}",
+                            }
+                        ],
+                    }
+                )
+            )
+
+    fake_client = SimpleNamespace(interactions=_BackendQueueFake())
+    monkeypatch.setattr("aral.gemini_service.genai.Client", lambda api_key, **_: fake_client)
+
+    combined = (
+        "=== SOURCE: handout1.pdf ===\n[Page 1]\nFirst handout covering transport protocols and flow control.\n\n"
+        "=== SOURCE: handout2.pdf ===\n[Page 1]\nSecond handout covering DNS resolution and IPv6 addressing."
+    )
+    client = TestClient(app)
+    res = client.post(
+        "/api/generate",
+        json={
+            "source_text": combined,
+            "source_filenames": ["handout1.pdf", "handout2.pdf"],
+            "method": "multiple_choice",
+            "study_mode": "practice",
+            "auto_count": True,
+            "randomize_order": False,
+        },
+    )
+    assert res.status_code == 200
+    assert len(calls) == 2
+    assert "<already_covered_questions>" in calls[1]
+    body = res.json()
+    assert len(body["items"]) == 2
+    assert body["items"][0]["chapter"] == "Chapter 1"
+    assert body["items"][1]["chapter"] == "Chapter 2"

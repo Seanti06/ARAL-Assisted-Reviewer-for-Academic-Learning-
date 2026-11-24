@@ -259,6 +259,36 @@ _FALLBACK_MODELS = ("gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-3.8-fla
 _FALLBACK_MODEL = _FALLBACK_MODELS[0]
 
 
+def _is_rate_limit_error(exc: BaseException | None) -> bool:
+    if exc is None:
+        return False
+    if getattr(exc, "status_code", None) == 429:
+        return True
+    msg = f"{type(exc).__name__} {exc} {getattr(exc, '__cause__', '') or ''}".lower()
+    return any(
+        tok in msg
+        for tok in (
+            "429",
+            "quota",
+            "ratelimit",
+            "rate limit",
+            "rate_limit",
+            "resource_exhausted",
+            "too many requests",
+        )
+    )
+
+
+def _is_timeout_error(exc: BaseException | None) -> bool:
+    if exc is None:
+        return False
+    cause = getattr(exc, "__cause__", None)
+    if isinstance(exc, TimeoutError) or isinstance(cause, TimeoutError):
+        return True
+    msg = f"{type(exc).__name__} {exc} {type(cause).__name__ if cause else ''} {cause or ''}".lower()
+    return "timeout" in msg or "timed out" in msg
+
+
 def _get_client(settings: Settings, client: Any | None = None) -> Any:
     if client is not None:
         return client
@@ -323,7 +353,7 @@ def _create_interaction_with_fallback(
             raise
         except Exception as exc:
             last_exc = exc
-            if any(tok in str(exc).lower() for tok in ("429", "quota", "rate limit", "resource_exhausted")):
+            if _is_rate_limit_error(exc):
                 rate_limit_exc = exc
             print(f"[ARAL Gemini attempt failed] model={model_name} err={exc}")
 
@@ -609,10 +639,9 @@ def _normalize_generated_item(
 def _friendly_gemini_error(exc: Exception | None = None, *, timed_out: bool = False) -> GeminiServiceError:
     if isinstance(exc, GeminiServiceError):
         return exc
-    msg = f"{type(exc).__name__} {exc or ''}".lower()
-    if any(tok in msg for tok in ("429", "quota", "rate limit", "resource_exhausted")):
+    if _is_rate_limit_error(exc):
         return GeminiServiceError("The AI service is busy right now. Wait ~30 seconds and click Retry.")
-    if timed_out or "timeout" in msg or "timed out" in msg:
+    if timed_out or _is_timeout_error(exc):
         return GeminiServiceError("This document took longer than expected. Click Retry or select fewer chapters.")
     return GeminiServiceError("AI service is temporarily unavailable. Please try again.")
 
@@ -769,6 +798,15 @@ def _time_budgets_for_queue(queue_total_units: int) -> tuple[float, float]:
     return per_doc_deadline, max(6.5, per_doc_deadline - 3.5)
 
 
+def _extract_document_blocks(text: str) -> list[str]:
+    """Split combined extracted text into 1 block per uploaded document (=== SOURCE: ... ===)."""
+    trimmed = text[:160_000].strip()
+    if not trimmed:
+        return [""]
+    parts = [s.strip() for s in re.split(r"(?m)(?=^=== SOURCE: )", trimmed) if s.strip()]
+    return parts or [trimmed]
+
+
 def generate_reviewer(
     request: GenerateRequest,
     settings: Settings,
@@ -776,11 +814,11 @@ def generate_reviewer(
     client: Any | None = None,
     existing_items: list[SecretReviewerItem] | None = None,
 ) -> tuple[str, list[ChapterSummary], list[SecretReviewerItem]]:
-    """Run 1 fast, compact Gemini call for the current uploaded document within a <=30s total queue budget."""
+    """Sequentially process each uploaded document inside the backend within a <=27.5s total budget."""
     genai_client = _get_client(settings, client)
-    total_units = max(1, request.queue_total_units)
-    deadline_budget, attempt_cap = _time_budgets_for_queue(total_units)
-    deadline = time.monotonic() + deadline_budget
+    doc_blocks = _extract_document_blocks(request.source_text) if (request.auto_count and client is None) else [request.source_text.strip()]
+    total_units = max(request.queue_total_units, len(doc_blocks))
+    overall_deadline = time.monotonic() + 27.5
 
     configured = (settings.gemini_model or "").strip()
     gen_model = (
@@ -790,61 +828,10 @@ def generate_reviewer(
     )
     active_schema = _build_reviewer_schema(request)
     prior_items = list(existing_items or [])
-
     char_cap = _char_budget_for_queue(total_units)
-    sampled_material = _sample_section_text(request.source_text.strip(), max_chars=char_cap)
-
-    if request.auto_count and client is None:
-        target_n, _ = _auto_targets_for_text(request.source_text, queue_total_units=total_units)
-        doc_req = request.model_copy(
-            update={"source_text": sampled_material, "question_count": target_n, "auto_count": False}
-        )
-    else:
-        doc_req = request.model_copy(update={"source_text": sampled_material})
-
-    prompt_text = _build_generation_prompt(doc_req)
-    covered_so_far = [it.prompt for it in prior_items][-35:]
-    if covered_so_far:
-        covered_block = "\n".join(f"- {p}" for p in covered_so_far)
-        prompt_text = (
-            "SEQUENTIAL DOCUMENT QUEUE: Previous uploaded documents already covered these questions. "
-            "Generate questions strictly from the current <study_material> without repeating these:\n"
-            f"<already_covered_questions>\n{covered_block}\n</already_covered_questions>\n\n"
-            f"{prompt_text}"
-        )
-
-    try:
-        interaction = _create_interaction_with_fallback(
-            genai_client,
-            gen_model,
-            system_instruction=_GENERATION_SYSTEM_PROMPT,
-            input_text=prompt_text,
-            schema=active_schema,
-            timeout_seconds=max(5.0, deadline - time.monotonic()),
-            per_attempt_cap=attempt_cap,
-        )
-        parsed_out = _parse_json_output(interaction)
-    except (ConfigError, GeminiServiceError):
-        raise
-    except Exception as exc:
-        print(f"[ARAL generation error] {exc}")
-        raise _friendly_gemini_error(exc) from exc
 
     chapters: list[ChapterSummary] = []
-    seen_chapters: set[str] = set()
-    for ch in parsed_out.get("chapters") or []:
-        if isinstance(ch, dict) and str(ch.get("name", "")).strip():
-            ch_name = str(ch["name"]).strip()
-            if ch_name.casefold() not in seen_chapters:
-                seen_chapters.add(ch_name.casefold())
-                chapters.append(
-                    ChapterSummary(
-                        name=ch_name,
-                        topics=[str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()],
-                    )
-                )
-    chapter_names = [c.name for c in chapters]
-
+    seen_chapters: dict[str, int] = {}
     items: list[SecretReviewerItem] = []
     seen_prompts: set[str] = set()
     seen_token_sets: list[set[str]] = []
@@ -876,19 +863,99 @@ def generate_reviewer(
         seen_token_sets.append(tokens)
         return False
 
-    for raw_item in parsed_out.get("items") or []:
-        if not isinstance(raw_item, dict):
-            continue
-        parsed = _normalize_generated_item(
-            raw_item,
-            len(prior_items) + len(items) + 1,
-            request,
-            chapter_names=chapter_names,
-        )
-        if parsed is None:
-            continue
-        if not _is_redundant(parsed.prompt):
-            items.append(parsed)
+    parsed_titles: list[str] = []
+    last_exc: Exception | None = None
+    any_succeeded = False
+
+    try:
+        for idx, doc_block in enumerate(doc_blocks):
+            rem_docs = len(doc_blocks) - idx
+            rem_time = overall_deadline - time.monotonic()
+            if idx > 0 and rem_time < 4.5:
+                break
+
+            doc_budget = max(5.0, min(rem_time, (rem_time / rem_docs) + (2.5 if rem_docs > 1 else 0.0)))
+            attempt_cap = max(5.0, min(15.0, doc_budget * 0.65 if rem_docs == 1 else doc_budget * 0.72))
+
+            sampled_material = _sample_section_text(doc_block, max_chars=char_cap)
+            if request.auto_count and client is None:
+                target_n, _ = _auto_targets_for_text(doc_block, queue_total_units=total_units)
+                doc_req = request.model_copy(
+                    update={"source_text": sampled_material, "question_count": target_n, "auto_count": False}
+                )
+            else:
+                doc_req = request.model_copy(update={"source_text": sampled_material})
+
+            prompt_text = _build_generation_prompt(doc_req)
+            covered_so_far = [it.prompt for it in (*prior_items, *items)][-35:]
+            if covered_so_far:
+                covered_block = "\n".join(f"- {p}" for p in covered_so_far)
+                prompt_text = (
+                    "SEQUENTIAL DOCUMENT QUEUE: Earlier documents already covered these questions. "
+                    "Generate questions strictly from the current <study_material> without repeating these:\n"
+                    f"<already_covered_questions>\n{covered_block}\n</already_covered_questions>\n\n"
+                    f"{prompt_text}"
+                )
+
+            try:
+                interaction = _create_interaction_with_fallback(
+                    genai_client,
+                    gen_model,
+                    system_instruction=_GENERATION_SYSTEM_PROMPT,
+                    input_text=prompt_text,
+                    schema=active_schema,
+                    timeout_seconds=doc_budget,
+                    per_attempt_cap=attempt_cap,
+                )
+                parsed_out = _parse_json_output(interaction)
+                any_succeeded = True
+            except ConfigError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                print(f"[ARAL backend doc queue {idx + 1}/{len(doc_blocks)} failed] err={exc}")
+                continue
+
+            t_cand = str(parsed_out.get("title") or "").strip()
+            if t_cand:
+                parsed_titles.append(t_cand)
+
+            local_chapter_names: list[str] = []
+            for ch in parsed_out.get("chapters") or []:
+                if isinstance(ch, dict) and str(ch.get("name", "")).strip():
+                    ch_name = str(ch["name"]).strip()
+                    local_chapter_names.append(ch_name)
+                    ch_topics = [str(t).strip() for t in (ch.get("topics") or []) if str(t).strip()]
+                    key = ch_name.casefold()
+                    if key not in seen_chapters:
+                        seen_chapters[key] = len(chapters)
+                        chapters.append(ChapterSummary(name=ch_name, topics=ch_topics))
+                    else:
+                        pos = seen_chapters[key]
+                        merged_t = list(dict.fromkeys([*chapters[pos].topics, *ch_topics]))
+                        chapters[pos] = chapters[pos].model_copy(update={"topics": merged_t})
+
+            for raw_item in parsed_out.get("items") or []:
+                if not isinstance(raw_item, dict):
+                    continue
+                parsed = _normalize_generated_item(
+                    raw_item,
+                    len(prior_items) + len(items) + 1,
+                    request,
+                    chapter_names=local_chapter_names,
+                )
+                if parsed is None:
+                    continue
+                if not _is_redundant(parsed.prompt):
+                    items.append(parsed)
+
+        if not any_succeeded and not prior_items:
+            raise _friendly_gemini_error(last_exc)
+    except (ConfigError, GeminiServiceError):
+        raise
+    except Exception as exc:
+        print(f"[ARAL generation error] {exc}")
+        raise _friendly_gemini_error(exc) from exc
 
     if len(items) < 1 and not prior_items:
         raise GeminiServiceError(
@@ -899,7 +966,7 @@ def generate_reviewer(
         random.shuffle(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
-    raw_title = str(parsed_out.get("title") or "").strip() or "Study Reviewer"
+    raw_title = parsed_titles[0] if parsed_titles else "Study Reviewer"
     title = re.sub(r"(?:[™®©]|\((?:TM|R|C)\))", "", raw_title, flags=re.IGNORECASE).strip()
     title = re.sub(r"\s{2,}", " ", title) or "Study Reviewer"
     return title, chapters, items
