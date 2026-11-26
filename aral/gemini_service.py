@@ -773,12 +773,12 @@ def _auto_targets_for_text(text: str, *, queue_total_units: int = 1) -> tuple[in
         target = max(8, min(26, max(words // 6, info_lines * 2, dense_markers)))
         return target, max(5, target - 3)
 
-    # Multi-document uploads: 24-26 per dense doc (~50+ for 2 docs, ~60+ for 3 docs) keeps each call <=15s.
+    # Multi-unit uploads/segments: 24-28 per dense unit (~50-56 for 2 units, ~60-72 for 3 units).
     if words >= 150 or estimated_concepts >= 12:
         if queue_total_units == 2:
-            per_doc_target = min(26, max(24, exam_stems, min(26, estimated_concepts)))
+            per_doc_target = min(28, max(25, exam_stems, min(28, estimated_concepts)))
         else:
-            per_doc_target = min(22, max(18, exam_stems, min(22, estimated_concepts)))
+            per_doc_target = min(24, max(20, exam_stems, min(24, estimated_concepts)))
         return per_doc_target, max(16, per_doc_target - 5)
     small_target = max(10, min(20, max(words // 5, info_lines * 2, dense_markers)))
     return small_target, max(7, small_target - 3)
@@ -811,6 +811,22 @@ def _extract_document_blocks(text: str) -> list[str]:
     return parts or [trimmed]
 
 
+def _expand_dense_single_doc(doc_block: str) -> list[str]:
+    """Split a dense single document into 2-3 sequential segments so parallel buckets yield >44 items."""
+    words = len(doc_block.split())
+    if words < 550 or len(doc_block) < 3_500:
+        return [doc_block]
+    target_segs = 3 if words >= 1_800 else 2
+    seg_cap = max(2_000, (len(doc_block) // target_segs) + 250)
+    segs = _split_sequential_segments(doc_block, max_segment_chars=seg_cap)
+    if len(segs) > target_segs:
+        # Merge trailing overflow into the last segment so we stay within <=3 parallel workers.
+        merged = segs[: target_segs - 1]
+        merged.append("\n\n".join(segs[target_segs - 1 :]))
+        return merged
+    return segs or [doc_block]
+
+
 def _allocate_doc_budget(rem_time: float, my_weight: int, remaining_weight: int) -> tuple[float, float]:
     """Split the remaining backend time across the remaining documents by content size.
 
@@ -833,6 +849,8 @@ def generate_reviewer(
     """Process uploaded documents across independent model quota buckets within a ~29s total budget."""
     genai_client = _get_client(settings, client)
     doc_blocks = _extract_document_blocks(request.source_text) if (request.auto_count and client is None) else [request.source_text.strip()]
+    if len(doc_blocks) == 1 and request.auto_count and client is None:
+        doc_blocks = _expand_dense_single_doc(doc_blocks[0])
     total_units = max(request.queue_total_units, len(doc_blocks))
     overall_deadline = time.monotonic() + 29.0
 

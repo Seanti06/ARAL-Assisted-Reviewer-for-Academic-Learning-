@@ -652,3 +652,21 @@ def test_backend_internal_multi_doc_queue_and_ratelimit_mapping(monkeypatch: pyt
     assert len(body["items"]) == 2
     assert body["items"][0]["chapter"] == "Chapter 1"
     assert body["items"][1]["chapter"] == "Chapter 2"
+
+
+def test_dense_single_handout_splits_across_parallel_buckets() -> None:
+    from aral.gemini_service import _expand_dense_single_doc
+
+    medium_doc = "=== SOURCE: big_handout.pdf ===\n" + "\n\n".join(
+        f"[Page {p}]\nSection {p}: " + ("Detailed academic explanation covering protocol behavior. " * 22)
+        for p in range(1, 6)
+    )
+    segs = _expand_dense_single_doc(medium_doc)
+    assert len(segs) == 2
+
+    huge_doc = "=== SOURCE: huge_handout.pdf ===\n" + "\n\n".join(
+        f"[Page {p}]\nSection {p}: " + ("Comprehensive systems architecture discussion and examples. " * 35)
+        for p in range(1, 10)
+    )
+    huge_segs = _expand_dense_single_doc(huge_doc)
+    assert len(huge_segs) == 3
