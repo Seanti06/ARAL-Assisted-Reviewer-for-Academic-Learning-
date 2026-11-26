@@ -773,10 +773,10 @@ def _auto_targets_for_text(text: str, *, queue_total_units: int = 1) -> tuple[in
         target = max(8, min(26, max(words // 6, info_lines * 2, dense_markers)))
         return target, max(5, target - 3)
 
-    # Multi-unit uploads/segments: 24-28 per dense unit (~50-56 for 2 units, ~60-72 for 3 units).
+    # Multi-unit uploads/segments: 24-26 per dense unit (~48-52 for 2 units, ~60-72 for 3 units).
     if words >= 150 or estimated_concepts >= 12:
         if queue_total_units == 2:
-            per_doc_target = min(28, max(25, exam_stems, min(28, estimated_concepts)))
+            per_doc_target = min(26, max(24, exam_stems, min(26, estimated_concepts)))
         else:
             per_doc_target = min(24, max(20, exam_stems, min(24, estimated_concepts)))
         return per_doc_target, max(16, per_doc_target - 5)
@@ -852,7 +852,7 @@ def generate_reviewer(
     if len(doc_blocks) == 1 and request.auto_count and client is None:
         doc_blocks = _expand_dense_single_doc(doc_blocks[0])
     total_units = max(request.queue_total_units, len(doc_blocks))
-    overall_deadline = time.monotonic() + 29.0
+    overall_deadline = time.monotonic() + 34.0
 
     configured = (settings.gemini_model or "").strip()
     gen_model = (
@@ -930,29 +930,31 @@ def generate_reviewer(
         return _parse_json_output(interaction)
 
     doc_outputs: list[dict[str, Any]] = []
+    failed_blocks: list[str] = []
     last_exc: Exception | None = None
     any_timed_out = False
 
     try:
         if len(doc_blocks) == 1:
             rem_time = max(6.0, overall_deadline - time.monotonic())
-            doc_outputs.append(_run_doc(0, doc_blocks[0], rem_time, min(22.0, rem_time * 0.85)))
+            doc_outputs.append(_run_doc(0, doc_blocks[0], rem_time, min(20.0, rem_time * 0.72)))
         else:
-            # Run up to 3 uploaded documents concurrently on separate model buckets so all finish <=30s.
+            # Run up to 3 segments concurrently on separate model buckets with fast 15.5s failover.
             pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(doc_blocks)))
             try:
-                per_doc_budget = max(10.0, overall_deadline - time.monotonic() - 1.5)
-                per_attempt_cap = min(23.5, per_doc_budget * 0.88)
+                per_doc_budget = max(12.0, overall_deadline - time.monotonic() - 4.0)
+                per_attempt_cap = min(15.5, per_doc_budget * 0.62)
                 futures = [
                     pool.submit(_run_doc, idx, blk, per_doc_budget, per_attempt_cap)
                     for idx, blk in enumerate(doc_blocks)
                 ]
                 done, pending = concurrent.futures.wait(
-                    futures, timeout=max(6.0, overall_deadline - time.monotonic())
+                    futures, timeout=max(8.0, overall_deadline - time.monotonic() - 4.0)
                 )
                 any_timed_out = bool(pending)
-                for fut in futures:
+                for idx, fut in enumerate(futures):
                     if fut not in done:
+                        failed_blocks.append(doc_blocks[idx])
                         continue
                     try:
                         doc_outputs.append(fut.result())
@@ -960,6 +962,7 @@ def generate_reviewer(
                         raise
                     except Exception as exc:
                         last_exc = exc
+                        failed_blocks.append(doc_blocks[idx])
                         print(f"[ARAL parallel doc failed] err={exc}")
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
@@ -1007,7 +1010,7 @@ def generate_reviewer(
             if not _is_redundant(parsed.prompt):
                 items.append(parsed)
 
-    # Guarantee >=35 items whenever total uploaded material supports it and time remains.
+    # Guarantee >=35 items and full chapter coverage whenever total uploaded material supports it.
     overall_words = request.total_uploaded_words or len(
         re.sub(r"(?m)^(?:=== SOURCE: [^\n]+ ===|\[Page\s+\d+\]|Slide\s+\d+:?)\s*", "", request.source_text).split()
     )
@@ -1015,17 +1018,18 @@ def generate_reviewer(
         request.auto_count
         and request.is_final_chunk
         and overall_words >= 180
-        and (len(prior_items) + len(items)) < 35
+        and ((len(prior_items) + len(items)) < 35 or failed_blocks)
         and client is None
-        and (overall_deadline - time.monotonic()) >= 8.0
+        and (overall_deadline - time.monotonic()) >= 5.5
     ):
-        needed = 35 - (len(prior_items) + len(items))
+        needed = max(12, 35 - (len(prior_items) + len(items)))
+        topup_source = "\n\n".join(failed_blocks) if failed_blocks else request.source_text
         existing_prompts = "\n".join(f"- {it.prompt}" for it in (*prior_items, *items)[-50:])
         followup_prompt = (
-            f"Generate {needed + 5} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"Generate {needed + 6} MORE distinct, non-redundant `{request.method}` reviewer items "
             f"from uncovered concepts in <study_material>. Do NOT repeat these:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
-            f"<study_material>\n{_sample_section_text(request.source_text, max_chars=12_000)}\n</study_material>"
+            f"<study_material>\n{_sample_section_text(topup_source, max_chars=12_000)}\n</study_material>"
         )
         try:
             rem = max(5.0, overall_deadline - time.monotonic())
