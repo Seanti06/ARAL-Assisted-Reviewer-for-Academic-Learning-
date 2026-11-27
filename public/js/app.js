@@ -114,9 +114,7 @@
 
   function showToast(message, kind = "success") {
     const region = $("toast-region");
-    Array.from(region.children).forEach((el) => {
-      if (el.textContent === message) el.remove();
-    });
+    region.innerHTML = "";
     const toast = document.createElement("div");
     toast.className = `toast-item is-${kind}`;
     toast.textContent = message;

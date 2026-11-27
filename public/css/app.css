@@ -1318,6 +1318,15 @@ h3 {
   z-index: 40;
 }
 
+.method-dropdown-menu::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.45rem;
+  height: 0.45rem;
+}
+
 .method-dropdown-wrap:hover .method-dropdown-menu,
 .method-dropdown-wrap:focus-within .method-dropdown-menu,
 .method-dropdown-wrap.is-open .method-dropdown-menu {
