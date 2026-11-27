@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app.css?v=5">
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -160,24 +160,6 @@
           </div>
         </div>
 
-        <!-- What You Get -->
-        <section id="landing-features" class="landing-block" aria-label="Key capabilities">
-          <div class="feature-compact-strip">
-            <div class="feature-compact-item">
-              <strong>Study Your Way</strong>
-              <span>Check answers as you go, or take a full exam.</span>
-            </div>
-            <div class="feature-compact-item">
-              <strong>Upload Any Handout</strong>
-              <span>Works with PDFs, Word docs, slides, and text notes.</span>
-            </div>
-            <div class="feature-compact-item">
-              <strong>Download to Review</strong>
-              <span>Save your quiz with highlighted answers as a PDF.</span>
-            </div>
-          </div>
-        </section>
-
         <!-- How It Works -->
         <section id="landing-how-it-works" class="landing-block" aria-labelledby="how-heading">
           <div class="block-head">
@@ -327,9 +309,6 @@
               </span>
               <div class="method-badges-right">
                 <span class="badge">{{ method.badge }}</span>
-                <span class="method-check" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-                </span>
               </div>
             </div>
             <h2 class="method-title">{{ method.title }}</h2>
@@ -357,7 +336,17 @@
           <div>
             <h1 id="heading-upload">Upload Your Handouts or Notes for <span id="upload-method-label">Multiple Choice</span></h1>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Change Method</button>
+          <div class="method-dropdown-wrap" id="upload-method-dropdown">
+            <button type="button" class="btn btn-outline btn-sm" id="upload-change-method-btn" data-go-step="method" aria-haspopup="true" aria-expanded="false">
+              Change Method
+              <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="method-dropdown-menu" role="menu" aria-label="Switch reviewing method">
+              {% for method in methods %}
+              <button type="button" class="method-dropdown-item" data-switch-method="{{ method.id }}" role="menuitem">{{ method.title }}</button>
+              {% endfor %}
+            </div>
+          </div>
         </div>
 
         <div class="upload-layout">
@@ -388,9 +377,6 @@
               <div class="capacity-head">
                 <span>Combined upload size</span>
                 <span class="tabular-nums" id="upload-size-text">0.00 MB / {{ max_upload_mb }} MB</span>
-              </div>
-              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-size-bar-wrap">
-                <div class="progress-fill" id="upload-size-bar"></div>
               </div>
             </div>
 
@@ -545,11 +531,6 @@
             <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Preparing your reviewer</span></li>
           </ol>
 
-          <div id="gen-skeleton" class="skeleton-stack" aria-hidden="true">
-            <div class="skeleton-line w-80"></div>
-            <div class="skeleton-line w-60"></div>
-          </div>
-
           <div id="gen-error-panel" class="gen-error-panel hidden">
             <p id="gen-error-text"></p>
             <div class="confirm-actions">
@@ -559,9 +540,6 @@
           </div>
 
           <div id="gen-complete-panel" class="gen-complete-panel hidden">
-            <div class="complete-check" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-            </div>
             <p class="complete-msg">Your personalized reviewer is ready!</p>
             <button type="button" id="gen-start-study-btn" class="btn btn-primary btn-lg">Start Reviewing</button>
           </div>
@@ -664,6 +642,9 @@
                 <span class="q-number tabular-nums" id="q-number-label">Question 1 of 10</span>
                 <span class="badge" id="q-type-badge">Multiple Choice</span>
               </div>
+              <button type="button" id="toggle-nav-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="navigator-panel">
+                Navigator <span class="tabular-nums" id="nav-toggle-count">0/0</span>
+              </button>
             </div>
 
             <h2 class="question-prompt" id="q-prompt"></h2>
@@ -684,7 +665,7 @@
             </div>
           </div>
 
-          <aside class="surface-panel navigator-panel" aria-label="Question navigator">
+          <aside id="navigator-panel" class="surface-panel navigator-panel hidden" aria-label="Question navigator">
             <div class="nav-panel-head">
               <h2>Question Navigator</h2>
               <span class="tabular-nums" id="nav-answered-count">0/0</span>
@@ -736,12 +717,15 @@
         <div id="results-tab-review" class="surface-panel no-print">
           <div class="review-list-head" id="results-review-section">
             <h2>Item-by-Item Review</h2>
-            <div class="filter-tabs" id="review-filter-tabs" role="tablist">
-              <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All</button>
-              <button type="button" class="filter-tab" data-filter="needs_review" role="tab" aria-selected="false">Needs Review</button>
-              <button type="button" class="filter-tab" data-filter="correct" role="tab" aria-selected="false">Correct</button>
-              <button type="button" class="filter-tab" data-filter="create" role="tab" aria-selected="false">Create Tasks</button>
-            </div>
+            <label class="review-filter-wrap">
+              <span class="sr-only">Filter review items</span>
+              <select id="review-filter-select" class="review-filter-select" aria-label="Filter review items">
+                <option value="all">All Items</option>
+                <option value="needs_review">Needs Review</option>
+                <option value="correct">Correct</option>
+                <option value="create">Create Tasks</option>
+              </select>
+            </label>
           </div>
           <div id="results-items-list" class="review-items"></div>
         </div>
@@ -797,11 +781,6 @@
         </button>
       </div>
       <div id="extract-result-body">
-        <div class="upload-confirmed-banner">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>Document is ready to generate reviewer</span>
-        </div>
-
         <div class="stat-strip">
           <div class="stat-box">
             <span class="stat-label">Extracted Words</span>
@@ -835,6 +814,6 @@
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/js/app.js" defer></script>
+  <script src="/js/app.js?v=5" defer></script>
 </body>
 </html>

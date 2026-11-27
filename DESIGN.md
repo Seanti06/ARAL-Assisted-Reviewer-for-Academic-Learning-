@@ -2,14 +2,14 @@
 
 ## Surface Mode & Visual World
 - **Mode:** Operate (high-clarity academic study workspace).
-- **Color Strategy:** Restrained neutral surfaces paired with Academic Indigo (`#1D4ED8` light / `#60A5FA` dark) strictly reserved for primary actions, active selections, and interactive focus states.
+- **Color Strategy:** Black & Blue high-contrast palette — deep obsidian black ground (`#05070B` dark / `#F8FAFC` light) paired with Cobalt Blue (`#2563EB` / `#60A5FA` dark, `#1D4ED8` light) strictly reserved for primary actions, active selections, and interactive focus states.
 - **Themes:**
-  - Light (`[data-theme="light"]`): Ground `#F6F7F9`, Elevated Surface `#FFFFFF`, Rail `#EEF1F5`, Ink `#111827`, Muted Ink `#526071`, Borders `#D7DEE8` / `#B8C4D4`.
-  - Dark (`[data-theme="dark"]`): Ground `#0D1117`, Elevated Surface `#161C24`, Rail `#1E2633`, Ink `#EDF2F7`, Muted Ink `#9AA6B8`, Borders `#2B3545` / `#415068`.
-  - Semantic Feedback: Success (`#15803D` / `#4ADE80`), Warning (`#B45309` / `#FBBF24`), Danger (`#B91C1C` / `#F87171`).
+  - Dark (`[data-theme="dark"]`, default): Ground `#05070B`, Elevated Surface `#0B1018`, Rail `#111827`, Ink `#F8FAFC`, Muted Ink `#94A3B8`, Borders `#1E293B` / `#334155`.
+  - Light (`:root` / `[data-theme="light"]`): Ground `#F8FAFC`, Elevated Surface `#FFFFFF`, Rail `#F1F5F9`, Ink `#05070B`, Muted Ink `#475569`, Borders `#E2E8F0` / `#CBD5E1`.
+  - Semantic Feedback: Success (`#16A34A` / `#4ADE80`), Warning (`#D97706` / `#FBBF24`), Danger (`#DC2626` / `#F87171`).
 
 ## Typography & Browser Surfaces
-- **Font Stack:** System UI sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`) for instant zero-latency load and consistent cross-OS legibility.
+- **Font Stack:** `Space Grotesk` (`400`, `500`, `600`, `700`) with system UI sans fallbacks (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`) applied consistently across headings, body copy, controls, and cards.
 - **Tabular Numerals:** Applied via `.tabular-nums` on timers, scores, item counters, byte gauges, and the 6×4 matrix.
 - **Browser Surfaces:** Custom `::selection`, `caret-color`, custom scrollbars, `:focus-visible` outlines, and `text-underline-offset` all derive from palette tokens.
 

@@ -852,7 +852,7 @@ def generate_reviewer(
     if len(doc_blocks) == 1 and request.auto_count and client is None:
         doc_blocks = _expand_dense_single_doc(doc_blocks[0])
     total_units = max(request.queue_total_units, len(doc_blocks))
-    overall_deadline = time.monotonic() + 34.0
+    overall_deadline = time.monotonic() + 37.0
 
     configured = (settings.gemini_model or "").strip()
     gen_model = (
@@ -942,14 +942,14 @@ def generate_reviewer(
             # Run up to 3 segments concurrently on separate model buckets with fast 15.5s failover.
             pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(doc_blocks)))
             try:
-                per_doc_budget = max(12.0, overall_deadline - time.monotonic() - 4.0)
+                per_doc_budget = max(12.0, overall_deadline - time.monotonic() - 7.0)
                 per_attempt_cap = min(15.5, per_doc_budget * 0.62)
                 futures = [
                     pool.submit(_run_doc, idx, blk, per_doc_budget, per_attempt_cap)
                     for idx, blk in enumerate(doc_blocks)
                 ]
                 done, pending = concurrent.futures.wait(
-                    futures, timeout=max(8.0, overall_deadline - time.monotonic() - 4.0)
+                    futures, timeout=max(8.0, overall_deadline - time.monotonic() - 7.0)
                 )
                 any_timed_out = bool(pending)
                 for idx, fut in enumerate(futures):
@@ -1020,19 +1020,19 @@ def generate_reviewer(
         and overall_words >= 180
         and ((len(prior_items) + len(items)) < 35 or failed_blocks)
         and client is None
-        and (overall_deadline - time.monotonic()) >= 5.5
+        and (overall_deadline - time.monotonic()) >= 3.0
     ):
-        needed = max(12, 35 - (len(prior_items) + len(items)))
+        needed = max(9, 35 - (len(prior_items) + len(items)))
         topup_source = "\n\n".join(failed_blocks) if failed_blocks else request.source_text
         existing_prompts = "\n".join(f"- {it.prompt}" for it in (*prior_items, *items)[-50:])
         followup_prompt = (
-            f"Generate {needed + 6} MORE distinct, non-redundant `{request.method}` reviewer items "
+            f"Generate {needed + 3} MORE distinct, non-redundant `{request.method}` reviewer items "
             f"from uncovered concepts in <study_material>. Do NOT repeat these:\n"
             f"<existing_questions>\n{existing_prompts}\n</existing_questions>\n\n"
             f"<study_material>\n{_sample_section_text(topup_source, max_chars=12_000)}\n</study_material>"
         )
         try:
-            rem = max(5.0, overall_deadline - time.monotonic())
+            rem = max(9.0, overall_deadline - time.monotonic())
             extra_interaction = _create_interaction_with_fallback(
                 genai_client,
                 gen_model,
@@ -1040,7 +1040,7 @@ def generate_reviewer(
                 input_text=followup_prompt,
                 schema=active_schema,
                 timeout_seconds=rem,
-                per_attempt_cap=min(14.0, rem * 0.85),
+                per_attempt_cap=min(13.0, max(8.5, rem * 0.9)),
             )
             extra_data = _parse_json_output(extra_interaction)
             extra_ch_names = [c.name for c in chapters]

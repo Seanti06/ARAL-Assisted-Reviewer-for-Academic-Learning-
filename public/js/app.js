@@ -494,16 +494,17 @@
 
   function renderUploadView() {
     $("upload-method-label").textContent = METHOD_LABELS[state.method] || "Study Reviewer";
+    document.querySelectorAll(".method-dropdown-item[data-switch-method]").forEach((item) => {
+      item.classList.toggle("is-active", item.dataset.switchMethod === state.method);
+    });
     const totalBytes = state.queuedFiles.reduce((sum, f) => sum + f.size, 0);
     const pct = Math.min(100, Math.round((totalBytes / MAX_BYTES) * 100));
     const overLimit = totalBytes > MAX_BYTES;
 
-    $("upload-size-text").textContent = `${formatBytes(totalBytes)} / ${formatBytes(MAX_BYTES)}`;
-    const bar = $("upload-size-bar");
-    bar.style.width = `${pct}%`;
-    bar.classList.toggle("is-warn", pct >= 80 && !overLimit);
-    bar.classList.toggle("is-over", overLimit);
-    $("upload-size-bar-wrap").setAttribute("aria-valuenow", String(pct));
+    const sizeText = $("upload-size-text");
+    sizeText.textContent = `${formatBytes(totalBytes)} / ${formatBytes(MAX_BYTES)}`;
+    sizeText.classList.toggle("is-warn-text", pct >= 80 && !overLimit);
+    sizeText.classList.toggle("is-bad-text", overLimit);
 
     const listEl = $("file-queue-list");
     const emptyEl = $("file-queue-empty");
@@ -727,7 +728,6 @@
     $("generating-status").textContent = "Analyzing your study material and preparing your questions...";
     $("gen-error-panel").classList.add("hidden");
     $("gen-complete-panel").classList.add("hidden");
-    $("gen-skeleton").classList.remove("hidden");
     $("gen-progress-bar").style.width = "38%";
     $("gen-progress-pct").textContent = "In Progress";
     setGenerationStageState(3, false);
@@ -757,7 +757,6 @@
       setGenerationStageState(7, true);
       $("gen-progress-bar").style.width = "100%";
       $("gen-progress-pct").textContent = "100%";
-      $("gen-skeleton").classList.add("hidden");
       const completeMsgEl = document.querySelector("#gen-complete-panel .complete-msg");
       if (completeMsgEl) {
         completeMsgEl.textContent = "Your personalized reviewer is ready!";
@@ -789,7 +788,6 @@
       if (genStageTimer) clearInterval(genStageTimer);
       state.pendingGeneration = false;
       saveState();
-      $("gen-skeleton").classList.add("hidden");
       $("gen-error-text").textContent = err.message;
       $("gen-error-panel").classList.remove("hidden");
     } finally {
@@ -1231,7 +1229,10 @@
     document.querySelectorAll("#q-nav-legend .practice-only-legend").forEach((el) => {
       el.classList.toggle("hidden", !isPractice);
     });
-    $("nav-answered-count").textContent = `${countAnswered()}/${items.length}`;
+    const countLabel = `${countAnswered()}/${items.length}`;
+    $("nav-answered-count").textContent = countLabel;
+    const toggleCount = $("nav-toggle-count");
+    if (toggleCount) toggleCount.textContent = countLabel;
     const grid = $("q-nav-grid");
     grid.innerHTML = items
       .map((item, idx) => {
@@ -1736,17 +1737,13 @@
   }
 
   function initResultsAndChrome() {
-    document.querySelectorAll("#review-filter-tabs .filter-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        state.reviewFilter = tab.dataset.filter;
-        document.querySelectorAll("#review-filter-tabs .filter-tab").forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle("active", active);
-          t.setAttribute("aria-selected", String(active));
-        });
+    const filterSelect = $("review-filter-select");
+    if (filterSelect) {
+      filterSelect.addEventListener("change", () => {
+        state.reviewFilter = filterSelect.value;
         renderReviewItemsList();
       });
-    });
+    }
 
     $("retry-incorrect-btn").addEventListener("click", retryIncorrectQuestions);
     $("export-pdf-btn").addEventListener("click", () => {
@@ -1776,6 +1773,34 @@
         if (!btn.disabled && target) goToStep(target);
       });
     });
+
+    document.querySelectorAll(".method-dropdown-item[data-switch-method]").forEach((item) => {
+      item.addEventListener("click", () => {
+        const nextMethod = item.dataset.switchMethod;
+        if (!nextMethod) return;
+        state.method = nextMethod;
+        saveState();
+        renderMethodCards();
+        renderUploadView();
+        renderConfigureView();
+        const wrap = item.closest(".method-dropdown-wrap");
+        if (wrap) wrap.classList.remove("is-open");
+        showToast(`Switched to ${METHOD_LABELS[nextMethod] || nextMethod}`, "success");
+      });
+    });
+
+    const toggleNavBtn = $("toggle-nav-btn");
+    if (toggleNavBtn) {
+      toggleNavBtn.addEventListener("click", () => {
+        const navPanel = $("navigator-panel");
+        const workspace = $("quiz-workspace");
+        if (!navPanel || !workspace) return;
+        const willOpen = navPanel.classList.contains("hidden");
+        navPanel.classList.toggle("hidden", !willOpen);
+        workspace.classList.toggle("has-nav-open", willOpen);
+        toggleNavBtn.setAttribute("aria-expanded", String(willOpen));
+      });
+    }
 
     document.querySelectorAll(".results-tab").forEach((tab) => {
       tab.addEventListener("click", () => {
