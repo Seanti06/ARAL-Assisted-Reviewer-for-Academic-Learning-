@@ -1,46 +1,50 @@
 :root {
-  --bg: #FAF8F5;
-  --surface: #FFFFFF;
-  --surface-alt: #F2EFE9;
-  --ink: #141413;
-  --ink-muted: #57534E;
-  --ink-subtle: #78716C;
-  --border: #E2DFD7;
-  --border-strong: #C9C3B8;
+  --bg: #E6E2D8;
+  --surface: #FDFBF7;
+  --surface-alt: #F5F1E6;
+  --ink: #2D2D2B;
+  --ink-muted: #5C5952;
+  --ink-subtle: #6E6A61;
+  --border: #D8D4C8;
+  --border-strong: #B8B2A6;
 
-  --primary: #1D4ED8;
-  --primary-hover: #1E40AF;
-  --primary-soft: #EFF4FF;
-  --primary-ink: #FFFFFF;
+  --rule-line: #CBD7E2;
+  --margin-line: #E48F8F;
 
-  --secondary: #1E40AF;
-  --secondary-soft: #EFF4FF;
-  --teal: #0F766E;
-  --teal-soft: #F0FDFA;
-  --purple: #1D4ED8;
-  --purple-soft: #EFF4FF;
-  --purple-border: #BFDBFE;
+  --primary: #1F497D;
+  --primary-hover: #16365E;
+  --primary-soft: rgba(31, 73, 125, 0.09);
+  --primary-ink: #FDFBF7;
 
-  --success: #15803D;
-  --success-soft: #F0FDF4;
-  --success-border: #BBF7D0;
-  --warning: #B45309;
-  --warning-soft: #FFFBEB;
-  --warning-border: #FDE68A;
-  --danger: #B91C1C;
-  --danger-soft: #FEF2F2;
-  --danger-border: #FECACA;
+  --secondary: #1F497D;
+  --secondary-soft: rgba(31, 73, 125, 0.08);
+  --teal: #1F6B5C;
+  --teal-soft: rgba(167, 243, 208, 0.35);
+  --purple: #1F497D;
+  --purple-soft: rgba(31, 73, 125, 0.09);
+  --purple-border: #9CB2CC;
 
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: none;
+  --success: #1F6B3B;
+  --success-soft: rgba(167, 243, 208, 0.5);
+  --success-border: #6EE7B7;
+  --warning: #8F530B;
+  --warning-soft: rgba(253, 235, 113, 0.55);
+  --warning-border: #E5C453;
+  --danger: #B83A3A;
+  --danger-soft: rgba(253, 186, 186, 0.5);
+  --danger-border: #E48F8F;
 
-  --radius-sm: 6px;
+  --shadow-sm: 0 2px 8px rgba(45, 45, 43, 0.06);
+  --shadow-md: 0 6px 24px rgba(45, 45, 43, 0.08);
+  --shadow-lg: 0 12px 32px rgba(45, 45, 43, 0.12);
+
+  --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 6px;
-  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Kalam", "Patrick Hand", cursive;
+  --font-hand: "Kalam", "Patrick Hand", cursive;
+  --font-display: "Kalam", "Patrick Hand", cursive;
+  --font-mono: "Kalam", "Patrick Hand", cursive;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -136,18 +140,37 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
   line-height: 1.6;
   caret-color: var(--primary);
 }
 
-h1, .hero-title, .question-prompt, .flashcard-prompt, .mini-fc-text {
-  font-family: var(--font-display);
-  letter-spacing: -0.015em;
+h1, .hero-title, .question-prompt, .flashcard-prompt, .mini-fc-text, .preview-question {
+  font-family: var(--font-hand);
+  letter-spacing: 0.02em;
+}
+
+.paper-highlight {
+  color: inherit;
+  background: linear-gradient(
+    104deg,
+    rgba(253, 235, 113, 0) 0.9%,
+    rgba(253, 235, 113, 0.65) 2.4%,
+    rgba(253, 235, 113, 0.5) 5.8%,
+    rgba(253, 235, 113, 0.35) 93%,
+    rgba(253, 235, 113, 0.6) 96%,
+    rgba(253, 235, 113, 0) 98%
+  );
+  padding: 0.04em 0.32em;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 h2, h3, .brand-text {
   font-family: var(--font-sans);
-  letter-spacing: -0.015em;
+  letter-spacing: 0.015em;
 }
 
 h1, h2, .hero-title {
@@ -218,7 +241,7 @@ button, a, [role="button"], label.choice-card, label.switch-row {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--surface);
+  background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
 }
 
@@ -256,8 +279,8 @@ button, a, [role="button"], label.choice-card, label.switch-row {
 .brand-text {
   font-family: var(--font-sans);
   font-weight: 700;
-  font-size: 1.12rem;
-  letter-spacing: -0.03em;
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
   color: var(--ink);
 }
 
@@ -637,8 +660,19 @@ button, a, [role="button"], label.choice-card, label.switch-row {
 /* Main Shell */
 .main-shell {
   flex: 1 0 auto;
-  padding-top: 2rem;
-  padding-bottom: 4rem;
+  padding: 1.75rem 1rem 3.5rem;
+}
+
+.view-section > .container {
+  background-color: var(--surface);
+  background-image: radial-gradient(#C8C3B8 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+  border: 1px solid var(--border);
+  border-radius: 2px 6px 6px 2px;
+  padding: 2.25rem 2.5rem 2.75rem;
+  box-shadow:
+    inset 10px 0 15px -10px rgba(45, 45, 43, 0.08),
+    var(--shadow-md);
 }
 
 .view-section {
@@ -766,6 +800,7 @@ h3 {
   border: 1px solid var(--border);
   padding: 1.45rem;
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .preview-top {
@@ -967,21 +1002,36 @@ h3 {
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  border-radius: var(--radius-md);
+  border-radius: 2px 6px 6px 2px;
   border: 1px solid var(--border);
-  background: var(--surface-alt);
-  padding: 1.5rem;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(90deg, transparent 47px, var(--margin-line) 47px, var(--margin-line) 48.5px, transparent 48.5px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      var(--rule-line) 31px,
+      var(--rule-line) 32px
+    );
+  background-position: 0 0, 0 48px;
+  background-repeat: no-repeat, repeat-y;
+  padding: 52px 1.5rem 1.25rem 64px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  gap: 0.65rem;
-  transition: border-color 160ms var(--ease-out), background 160ms var(--ease-out);
+  gap: 0.45rem;
+  text-align: left;
+  box-shadow:
+    inset 8px 0 12px -8px rgba(45, 45, 43, 0.08),
+    var(--shadow-sm);
+  transition: border-color 160ms var(--ease-out);
 }
 
 .mini-fc-back {
   transform: rotateY(180deg);
-  background: var(--primary-soft);
+  background-color: var(--surface-alt);
   border-color: var(--primary);
 }
 
@@ -992,15 +1042,16 @@ h3 {
 }
 
 .mini-fc-tag {
-  font-size: 0.76rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--secondary);
 }
 
 .mini-fc-text {
-  font-size: 1.08rem;
-  line-height: 1.4;
-  text-wrap: balance;
+  font-size: 1.25rem;
+  line-height: 32px;
+  text-wrap: pretty;
 }
 
 .preview-mastery-fill.is-blue { background: var(--primary); }
@@ -1599,7 +1650,7 @@ h3 {
   border-radius: var(--radius-md);
   padding: 2.25rem 1.25rem;
   text-align: center;
-  background: var(--surface);
+  background: var(--surface-alt);
   cursor: pointer;
   transition: border-color 160ms var(--ease-out), background 160ms var(--ease-out);
 }
@@ -2361,10 +2412,24 @@ h3 {
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  background: var(--surface);
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(90deg, transparent 59px, var(--margin-line) 59px, var(--margin-line) 60.5px, transparent 60.5px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      var(--rule-line) 31px,
+      var(--rule-line) 32px
+    );
+  background-position: 0 0, 0 56px;
+  background-repeat: no-repeat, repeat-y;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 1.65rem;
+  border-radius: 2px 6px 6px 2px;
+  padding: 1.35rem 1.75rem 1.5rem 78px;
+  box-shadow:
+    inset 10px 0 15px -10px rgba(45, 45, 43, 0.08),
+    var(--shadow-md);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2396,9 +2461,9 @@ h3 {
 .flashcard-prompt {
   margin: 0 auto;
   max-width: 54ch;
-  font-size: 1.24rem;
+  font-size: 1.4rem;
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 32px;
 }
 
 .flashcard-hint {
@@ -3174,7 +3239,7 @@ h3 {
 /* Footer */
 .app-footer {
   border-top: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-alt);
   padding: 1rem 0;
   font-size: 0.82rem;
   color: var(--ink-muted);
@@ -3238,6 +3303,20 @@ h3 {
 }
 
 @media (max-width: 640px) {
+  .main-shell { padding: 0.85rem 0.5rem 2.5rem; }
+  .view-section > .container { padding: 1.35rem 1.05rem 1.75rem; }
+  .flashcard-face {
+    padding: 1.15rem 1.15rem 1.25rem 46px;
+    background-image:
+      linear-gradient(90deg, transparent 33px, var(--margin-line) 33px, var(--margin-line) 34.5px, transparent 34.5px),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 31px,
+        var(--rule-line) 31px,
+        var(--rule-line) 32px
+      );
+  }
   .header-inner { gap: 0.45rem; }
   .header-actions { gap: 0.35rem; }
   .session-pill { max-width: 110px; padding: 0.22rem 0.5rem; font-size: 0.72rem; }
