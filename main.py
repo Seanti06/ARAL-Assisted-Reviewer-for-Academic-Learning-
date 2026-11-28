@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from aral import evaluator, exporter, gemini_service
+from aral import evaluator, exporter, feedback_mailer, gemini_service
 from aral.config import AralError, ForbiddenActionError, get_settings
 from aral.extractor import extract_uploaded_files
 from aral.schemas import (
@@ -29,6 +29,8 @@ from aral.schemas import (
     EvaluatedItem,
     ExportRequest,
     ExtractResponse,
+    FeedbackRequest,
+    FeedbackResponse,
     FlashcardRevealRequest,
     FlashcardRevealResponse,
     GenerateRequest,
@@ -618,6 +620,15 @@ def clear_session(_req: ClearSessionRequest | None = None) -> JSONResponse:
         content=ClearSessionResponse().model_dump(),
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/api/feedback", response_model=FeedbackResponse)
+def submit_feedback(request: Request, req: FeedbackRequest) -> FeedbackResponse:
+    """Forward an anonymous learner comment to the configured inbox without exposing it."""
+    _enforce_rate_limit(request, "feedback", limit=5, window_seconds=300)
+    settings = get_settings()
+    feedback_mailer.send_learner_feedback(req.comment, settings)
+    return FeedbackResponse()
 
 
 # Local parity with Vercel's automatic public/ Edge CDN routing

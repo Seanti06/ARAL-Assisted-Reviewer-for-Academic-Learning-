@@ -363,6 +363,66 @@
 
     $("nav-how-btn").addEventListener("click", () => scrollToLandingSection("landing-how-it-works"));
     $("nav-methods-btn").addEventListener("click", () => scrollToLandingSection("landing-methods-overview"));
+    if ($("nav-faq-btn")) $("nav-faq-btn").addEventListener("click", () => scrollToLandingSection("landing-faq"));
+    if ($("nav-feedback-btn")) $("nav-feedback-btn").addEventListener("click", () => scrollToLandingSection("landing-feedback"));
+
+    const feedbackForm = $("feedback-form");
+    const feedbackInput = $("feedback-comment-input");
+    const feedbackCount = $("feedback-char-count");
+    const feedbackStatus = $("feedback-status");
+    const feedbackSubmitBtn = $("feedback-submit-btn");
+    if (feedbackInput && feedbackCount) {
+      feedbackInput.addEventListener("input", () => {
+        feedbackCount.textContent = `${feedbackInput.value.length} / 2000`;
+        if (feedbackStatus && !feedbackStatus.classList.contains("hidden")) {
+          feedbackStatus.classList.add("hidden");
+          feedbackStatus.classList.remove("is-success", "is-error");
+        }
+      });
+    }
+    if (feedbackForm && feedbackInput) {
+      feedbackForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const comment = feedbackInput.value.trim();
+        if (comment.length < 3) {
+          if (feedbackStatus) {
+            feedbackStatus.textContent = "Please write a short comment before sending.";
+            feedbackStatus.classList.remove("hidden", "is-success");
+            feedbackStatus.classList.add("is-error");
+          }
+          feedbackInput.focus();
+          return;
+        }
+        setButtonLoading(feedbackSubmitBtn, true, "Sending...");
+        try {
+          const data = await apiJson("/api/feedback", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ comment }),
+            timeoutMs: 15000,
+          });
+          feedbackInput.value = "";
+          if (feedbackCount) feedbackCount.textContent = "0 / 2000";
+          const okMsg = data.message || "Thank you! Your comment was sent anonymously.";
+          if (feedbackStatus) {
+            feedbackStatus.textContent = okMsg;
+            feedbackStatus.classList.remove("hidden", "is-error");
+            feedbackStatus.classList.add("is-success");
+          }
+          showToast(okMsg, "success");
+        } catch (err) {
+          const errMsg = err && err.message ? err.message : "Could not send feedback right now.";
+          if (feedbackStatus) {
+            feedbackStatus.textContent = errMsg;
+            feedbackStatus.classList.remove("hidden", "is-success");
+            feedbackStatus.classList.add("is-error");
+          }
+          showToast(errMsg, "error");
+        } finally {
+          setButtonLoading(feedbackSubmitBtn, false);
+        }
+      });
+    }
 
     const startFlow = () => goToStep("method");
     $("hero-start-btn").addEventListener("click", startFlow);
@@ -378,46 +438,166 @@
       });
     });
 
+    const heroStageEl = $("hero-preview-stage");
+
+    const bindHeroOptionGroup = (container) => {
+      if (!container) return;
+      const buttons = container.querySelectorAll(".preview-opt");
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          buttons.forEach((b) => b.classList.remove("is-correct", "is-wrong"));
+          btn.classList.add(btn.dataset.correct === "true" ? "is-correct" : "is-wrong");
+        });
+      });
+    };
+
+    const renderHeroFormatPreview = (methodId) => {
+      if (!heroStageEl) return;
+      document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
+        const active = tab.dataset.previewTab === methodId;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+
+      if (methodId === "multiple_choice") {
+        heroStageEl.innerHTML = `
+          <p class="preview-question">Which planet is known as the Red Planet?</p>
+          <div class="preview-options">
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">A.</span><span>Venus</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">B.</span><span>Mars</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">C.</span><span>Jupiter</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">D.</span><span>Saturn</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          </div>
+        `;
+        bindHeroOptionGroup(heroStageEl);
+        return;
+      }
+
+      if (methodId === "flashcards") {
+        heroStageEl.innerHTML = `
+          <div class="mini-fc-stage">
+            <button type="button" class="mini-flashcard" id="hero-mini-fc" aria-label="Flip flashcard" aria-pressed="false">
+              <span class="mini-fc-face mini-fc-front">
+                <span class="mini-fc-tag" id="hero-fc-side">Front (tap to flip)</span>
+                <strong class="mini-fc-text" id="hero-fc-text">What is the boiling point of water at sea level?</strong>
+              </span>
+              <span class="mini-fc-face mini-fc-back">
+                <span class="mini-fc-tag">Back (tap to flip)</span>
+                <strong class="mini-fc-text">100&deg;C (212&deg;F) — water turns from liquid to steam.</strong>
+              </span>
+            </button>
+          </div>
+        `;
+        const fc = $("hero-mini-fc");
+        if (fc) {
+          let flipped = false;
+          fc.addEventListener("click", () => {
+            flipped = !flipped;
+            fc.classList.toggle("is-flipped", flipped);
+            fc.setAttribute("aria-pressed", String(flipped));
+          });
+        }
+        return;
+      }
+
+      if (methodId === "true_false") {
+        heroStageEl.innerHTML = `
+          <p class="preview-question">Statement: The Sun rises in the east and sets in the west.</p>
+          <div class="preview-options">
+            <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">A.</span><span>True</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">B.</span><span>False</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          </div>
+        `;
+        bindHeroOptionGroup(heroStageEl);
+        return;
+      }
+
+      if (methodId === "identification") {
+        heroStageEl.innerHTML = `
+          <p class="preview-question">Identify the natural satellite that orbits the Earth.</p>
+          <div class="format-type-box">
+            <input type="text" id="hero-id-input" class="input-field" placeholder="Type your answer (e.g. Moon)" autocomplete="off">
+            <button type="button" id="hero-id-check" class="btn btn-outline">Check</button>
+          </div>
+          <p id="hero-id-result" class="format-check-note hidden" aria-live="polite"></p>
+        `;
+        const idInput = $("hero-id-input");
+        const idBtn = $("hero-id-check");
+        const idRes = $("hero-id-result");
+        if (idBtn && idInput && idRes) {
+          idBtn.addEventListener("click", () => {
+            const val = idInput.value.trim().toLowerCase();
+            const ok = val === "moon" || val === "the moon";
+            idRes.textContent = ok
+              ? "Correct: The Moon."
+              : "Expected answer: Moon.";
+            idRes.classList.remove("hidden", "is-good", "is-bad");
+            idRes.classList.add(ok ? "is-good" : "is-bad");
+          });
+        }
+        return;
+      }
+
+      if (methodId === "fill_in_the_blanks") {
+        heroStageEl.innerHTML = `
+          <p class="preview-question">Plants release ________ into the air while making food from sunlight.</p>
+          <div class="preview-options">
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">A.</span><span>helium</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">B.</span><span>oxygen</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+            <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">C.</span><span>neon</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          </div>
+        `;
+        bindHeroOptionGroup(heroStageEl);
+        return;
+      }
+
+      if (methodId === "short_answer") {
+        heroStageEl.innerHTML = `
+          <p class="preview-question">Why is reviewing a little every day better than cramming the night before?</p>
+          <ul class="format-rubric-list">
+            <li>Mentions better long-term memory recall</li>
+            <li>Notes less stress before exam day</li>
+          </ul>
+          <div>
+            <button type="button" id="hero-sa-toggle" class="btn btn-outline btn-sm">Reveal Model Answer</button>
+          </div>
+          <div id="hero-sa-model" class="format-model-box hidden">
+            <strong>Model Answer:</strong> Short daily reviews help your brain remember lessons longer without getting overwhelmed the night before.
+          </div>
+        `;
+        const saBtn = $("hero-sa-toggle");
+        const saModel = $("hero-sa-model");
+        if (saBtn && saModel) {
+          saBtn.addEventListener("click", () => {
+            const willShow = saModel.classList.contains("hidden");
+            saModel.classList.toggle("hidden", !willShow);
+            saBtn.textContent = willShow ? "Hide Model Answer" : "Reveal Model Answer";
+          });
+        }
+        return;
+      }
+
+      heroStageEl.innerHTML = `
+        <div>
+          <span class="format-mixed-tag">Combined Review Set</span>
+          <p class="preview-question">Mixed mode blends Multiple Choice, True/False, Identification, Fill in the Blanks, and Short Answer in one quiz.</p>
+        </div>
+        <div class="preview-options">
+          <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">A.</span><span>True — mixes different question types in one exam</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">B.</span><span>False — repeats one item type only</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+        </div>
+      `;
+      bindHeroOptionGroup(heroStageEl);
+    };
+
     document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
       tab.addEventListener("click", () => {
         const mode = tab.dataset.previewTab;
-        document.querySelectorAll("[data-preview-tab]").forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle("active", active);
-          t.setAttribute("aria-selected", String(active));
-        });
-        $("hero-preview-quiz").classList.toggle("hidden", mode !== "quiz");
-        $("hero-preview-flashcard").classList.toggle("hidden", mode !== "flashcard");
+        if (mode) renderHeroFormatPreview(mode);
       });
     });
 
-    const miniFc = $("hero-mini-fc");
-    if (miniFc) {
-      let flipped = false;
-      miniFc.addEventListener("click", () => {
-        flipped = !flipped;
-        miniFc.classList.toggle("is-flipped", flipped);
-        miniFc.setAttribute("aria-pressed", String(flipped));
-      });
-    }
-
-    document.querySelectorAll("#hero-preview-options .preview-opt").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#hero-preview-options .preview-opt").forEach((b) => {
-          b.classList.remove("is-correct", "is-wrong");
-        });
-        const ok = btn.dataset.correct === "true";
-        btn.classList.add(ok ? "is-correct" : "is-wrong");
-        const fb = $("hero-preview-feedback");
-        if (fb) {
-          fb.textContent = ok
-            ? "Correct. There are 7 continents on Earth."
-            : "Incorrect. There are 7 continents on Earth.";
-          fb.classList.toggle("is-good", ok);
-          fb.classList.toggle("is-bad", !ok);
-        }
-      });
-    });
+    renderHeroFormatPreview("multiple_choice");
   }
 
   // --- Step 1: Method Selection ---

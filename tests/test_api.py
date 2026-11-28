@@ -670,3 +670,102 @@ def test_dense_single_handout_splits_across_parallel_buckets() -> None:
     )
     huge_segs = _expand_dense_single_doc(huge_doc)
     assert len(huge_segs) == 3
+
+
+def test_feedback_resend_and_smtp_without_email_exposure(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret_inbox = "private-owner-inbox@example.com"
+    monkeypatch.setenv("FEEDBACK_TO_EMAIL", secret_inbox)
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key_123")
+
+    captured: list[dict[str, Any]] = []
+
+    class _FakeResp:
+        status = 200
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+    def fake_urlopen(req: Any, timeout: int = 10) -> _FakeResp:
+        captured.append(
+            {
+                "url": req.full_url,
+                "body": json.loads(req.data.decode("utf-8")),
+                "timeout": timeout,
+            }
+        )
+        return _FakeResp()
+
+    monkeypatch.setattr("aral.feedback_mailer.urllib.request.urlopen", fake_urlopen)
+
+    client = TestClient(app)
+    landing = client.get("/")
+    assert landing.status_code == 200
+    assert "Sample item" not in landing.text
+    assert "How many continents" not in landing.text
+    assert 'id="hero-preview-stage"' in landing.text
+    assert 'data-preview-tab="mixed"' in landing.text
+    assert 'data-quick-method="mixed"' in landing.text
+    assert secret_inbox not in landing.text
+    assert "Message as a Learner" in landing.text
+    assert 'id="nav-feedback-btn"' in landing.text
+
+    res = client.post("/api/feedback", json={"comment": "Great practice quizzes!"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["sent"] is True
+    assert data["sender_label"] == "Message as a Learner"
+    assert secret_inbox not in json.dumps(data)
+    assert len(captured) == 1
+    assert captured[0]["body"]["to"] == [secret_inbox]
+    assert captured[0]["body"]["subject"] == "[ARAL] Message as a Learner"
+    assert "Message as a Learner" in captured[0]["body"]["text"]
+    assert "Great practice quizzes!" in captured[0]["body"]["text"]
+
+    # Fallback to SMTP when Resend key is absent
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("SMTP_USER", "sender@example.com")
+    monkeypatch.setenv("SMTP_PASS", "app-pass-xyz")
+    smtp_sent: list[Any] = []
+
+    class _FakeSmtp:
+        def __init__(self, host: str, port: int, timeout: int = 10) -> None:
+            self.host = host
+            self.port = port
+
+        def __enter__(self) -> _FakeSmtp:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def ehlo(self) -> None:
+            return None
+
+        def starttls(self) -> None:
+            return None
+
+        def login(self, user: str, pwd: str) -> None:
+            assert user == "sender@example.com"
+            assert pwd == "app-pass-xyz"
+
+        def send_message(self, msg: Any) -> None:
+            smtp_sent.append(msg)
+
+    monkeypatch.setattr("aral.feedback_mailer.smtplib.SMTP", _FakeSmtp)
+    smtp_res = client.post("/api/feedback", json={"comment": "Love the flashcard mode."})
+    assert smtp_res.status_code == 200
+    assert len(smtp_sent) == 1
+    assert smtp_sent[0]["To"] == secret_inbox
+    assert "Message as a Learner" in smtp_sent[0].get_content()
+
+    # Reject short/empty comments and return 503 if unconfigured (without leaking config)
+    bad = client.post("/api/feedback", json={"comment": "hi"})
+    assert bad.status_code == 422
+
+    monkeypatch.delenv("FEEDBACK_TO_EMAIL", raising=False)
+    unconfigured = client.post("/api/feedback", json={"comment": "Another test comment"})
+    assert unconfigured.status_code == 503
+    assert secret_inbox not in unconfigured.text

@@ -418,3 +418,21 @@ class RetryIncorrectRequest(BaseModel):
 class ClearSessionResponse(BaseModel):
     cleared: bool = True
     message: str = "Session cleared."
+
+
+class FeedbackRequest(BaseModel):
+    comment: str = Field(..., min_length=3, max_length=2000)
+
+    @field_validator("comment")
+    @classmethod
+    def validate_comment(cls, value: str) -> str:
+        cleaned = str(value or "").strip()
+        if len(cleaned) < 3:
+            raise ValueError("Please write at least a short comment before sending.")
+        return cleaned
+
+
+class FeedbackResponse(BaseModel):
+    sent: bool = True
+    sender_label: str = "Message as a Learner"
+    message: str = "Thank you! Your comment was sent anonymously."

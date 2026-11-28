@@ -67,6 +67,14 @@ class Settings:
     max_upload_bytes: int = 4 * 1024 * 1024
     max_files: int = 10
     max_source_chars: int = 160_000
+    feedback_to_email: str = ""
+    resend_api_key: str = ""
+    resend_from_email: str = "ARAL Feedback <onboarding@resend.dev>"
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_pass: str = ""
+    smtp_from_email: str = ""
 
 
 def get_settings() -> Settings:
@@ -80,10 +88,27 @@ def get_settings() -> Settings:
         ttl = 14_400
     ttl = max(300, min(ttl, 86_400))
 
+    raw_smtp_port = os.getenv("SMTP_PORT", "587").strip()
+    try:
+        smtp_port = int(raw_smtp_port)
+    except ValueError:
+        smtp_port = 587
+
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=model,
         session_encryption_key=os.getenv("SESSION_ENCRYPTION_KEY", "").strip(),
         session_ttl_seconds=ttl,
+        feedback_to_email=os.getenv("FEEDBACK_TO_EMAIL", "").strip(),
+        resend_api_key=os.getenv("RESEND_API_KEY", "").strip(),
+        resend_from_email=os.getenv(
+            "RESEND_FROM_EMAIL", "ARAL Feedback <onboarding@resend.dev>"
+        ).strip()
+        or "ARAL Feedback <onboarding@resend.dev>",
+        smtp_host=os.getenv("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com",
+        smtp_port=smtp_port,
+        smtp_user=os.getenv("SMTP_USER", "").strip(),
+        smtp_pass=os.getenv("SMTP_PASS", "").strip(),
+        smtp_from_email=os.getenv("SMTP_FROM_EMAIL", "").strip(),
     )
