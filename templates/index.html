@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05070B">
   <title>ARAL — Assisted Reviewer for Academic Learning</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app.css?v=6">
+  <link rel="stylesheet" href="/css/app.css?v=7">
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -103,8 +104,12 @@
             <div class="hero-actions">
               <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
                 Upload Your Notes
+                <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
+            <p class="hero-specs tabular-nums">
+              PDF &middot; DOCX &middot; PPTX &middot; TXT &middot; MD &middot; Up to {{ max_upload_mb }}&nbsp;MB &middot; No account required
+            </p>
           </div>
 
           <div class="hero-preview surface-panel" id="hero-preview-card" aria-label="Interactive study preview">
@@ -113,49 +118,57 @@
                 <button type="button" class="preview-tab active" data-preview-tab="quiz" role="tab" aria-selected="true">Quiz</button>
                 <button type="button" class="preview-tab" data-preview-tab="flashcard" role="tab" aria-selected="false">Flashcard</button>
               </div>
-              <span class="preview-label">Try it live</span>
+              <span class="preview-label">Interactive sample</span>
             </div>
 
-            <div id="hero-preview-quiz">
+            <div id="hero-preview-quiz" class="preview-pane">
               <p class="preview-question">How many continents are there on Earth?</p>
               <div class="preview-options" id="hero-preview-options">
                 <button type="button" class="preview-opt" data-correct="false">
-                  <span class="opt-letter">A.</span>
+                  <span class="opt-letter">A</span>
                   <span>5 continents</span>
                   <span class="opt-check" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
                   </span>
                 </button>
                 <button type="button" class="preview-opt" data-correct="false">
-                  <span class="opt-letter">B.</span>
+                  <span class="opt-letter">B</span>
                   <span>6 continents</span>
                   <span class="opt-check" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
                   </span>
                 </button>
                 <button type="button" class="preview-opt" data-correct="true">
-                  <span class="opt-letter">C.</span>
+                  <span class="opt-letter">C</span>
                   <span>7 continents</span>
                   <span class="opt-check" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
                   </span>
                 </button>
                 <button type="button" class="preview-opt" data-correct="false">
-                  <span class="opt-letter">D.</span>
+                  <span class="opt-letter">D</span>
                   <span>8 continents</span>
                   <span class="opt-check" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
                   </span>
                 </button>
               </div>
-              <p class="preview-feedback" id="hero-preview-feedback">Tap an option to test instant feedback.</p>
+              <p class="preview-feedback" id="hero-preview-feedback" aria-live="polite">Tap an option to test instant feedback.</p>
             </div>
 
-            <div id="hero-preview-flashcard" class="hidden">
-              <button type="button" class="mini-flashcard" id="hero-mini-fc" aria-label="Flip sample flashcard">
-                <span class="mini-fc-tag" id="hero-fc-side">Front &middot; Tap to flip</span>
-                <strong class="mini-fc-text" id="hero-fc-text">What is the largest planet in our solar system?</strong>
-              </button>
+            <div id="hero-preview-flashcard" class="preview-pane hidden">
+              <div class="mini-fc-stage">
+                <button type="button" class="mini-flashcard" id="hero-mini-fc" aria-label="Flip sample flashcard" aria-pressed="false">
+                  <span class="mini-fc-face mini-fc-front">
+                    <span class="mini-fc-tag" id="hero-fc-side">Front &middot; Tap to flip</span>
+                    <strong class="mini-fc-text" id="hero-fc-text">What is the largest planet in our solar system?</strong>
+                  </span>
+                  <span class="mini-fc-face mini-fc-back">
+                    <span class="mini-fc-tag">Back &middot; Tap to flip</span>
+                    <strong class="mini-fc-text">Jupiter &mdash; the fifth planet from the Sun.</strong>
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -164,35 +177,36 @@
         <section id="landing-how-it-works" class="landing-block" aria-labelledby="how-heading">
           <div class="block-head">
             <h2 id="how-heading">How It Works</h2>
+            <p>Six focused steps from raw lecture handouts to exam-ready mastery.</p>
           </div>
-          <ol class="timeline-grid">
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 1</span>
+          <ol class="workflow-rail surface-panel">
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">01</span>
               <h3>Method</h3>
               <p>Pick quiz, flashcards, or mixed.</p>
             </li>
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 2</span>
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">02</span>
               <h3>Upload</h3>
               <p>Drop PDFs, slides, or docs.</p>
             </li>
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 3</span>
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">03</span>
               <h3>Customize</h3>
               <p>Easy, normal, or hard.</p>
             </li>
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 4</span>
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">04</span>
               <h3>Generate</h3>
               <p>Questions built from your notes.</p>
             </li>
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 5</span>
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">05</span>
               <h3>Study</h3>
               <p>Practice or take an exam.</p>
             </li>
-            <li class="timeline-step surface-panel">
-              <span class="timeline-num">Step 6</span>
+            <li class="workflow-cell">
+              <span class="workflow-idx tabular-nums">06</span>
               <h3>Results</h3>
               <p>Review answers and save as PDF.</p>
             </li>
@@ -201,16 +215,24 @@
 
         <!-- Reviewing Methods Overview -->
         <section id="landing-methods-overview" class="landing-block" aria-labelledby="methods-overview-heading">
-          <div class="block-head">
-            <h2 id="methods-overview-heading">7 Ways to Review</h2>
-          </div>
-          <div class="mini-methods-grid">
-            {% for method in methods %}
-            <div class="mini-method-card surface-panel">
-              <span class="mini-method-type">{{ method.badge }}</span>
-              <h3>{{ method.title }}</h3>
-              <p>{{ method.subtitle }}</p>
+          <div class="block-head block-head-split">
+            <div>
+              <h2 id="methods-overview-heading">7 Ways to Review</h2>
+              <p>Select any format below to jump straight into uploading your notes.</p>
             </div>
+          </div>
+          <div class="methods-catalog surface-panel">
+            {% for method in methods %}
+            <button type="button" class="catalog-row" data-quick-method="{{ method.id }}">
+              <div class="catalog-row-main">
+                <span class="catalog-title">{{ method.title }}</span>
+                <span class="catalog-sub">{{ method.subtitle }}</span>
+              </div>
+              <div class="catalog-row-end">
+                <span class="badge">{{ method.badge }}</span>
+                <svg class="icon-sm catalog-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </div>
+            </button>
             {% endfor %}
           </div>
         </section>
@@ -226,28 +248,36 @@
                 <span>What file formats can I upload?</span>
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
-              <p class="faq-a">You can upload PDF, DOCX, PPTX, TXT, or Markdown handouts up to 4 MB combined.</p>
+              <div class="faq-panel">
+                <p class="faq-a">You can upload PDF, DOCX, PPTX, TXT, or Markdown handouts up to 4&nbsp;MB combined.</p>
+              </div>
             </details>
             <details class="faq-item">
               <summary class="faq-q">
                 <span>Can I upload previous exam questions?</span>
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
-              <p class="faq-a">Yes. When your file includes exam-style questions and choices, ARAL keeps them verbatim and adds explanations, then fills extra items from any attached handouts.</p>
+              <div class="faq-panel">
+                <p class="faq-a">Yes. When your file includes exam-style questions and choices, ARAL keeps them verbatim and adds explanations, then fills extra items from any attached handouts.</p>
+              </div>
             </details>
             <details class="faq-item">
               <summary class="faq-q">
                 <span>How many questions does each reviewer include?</span>
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
-              <p class="faq-a">Each generation targets at least 35 distinct questions and scales higher whenever your document covers more material.</p>
+              <div class="faq-panel">
+                <p class="faq-a">Each generation targets at least 35 distinct questions and scales higher whenever your document covers more material.</p>
+              </div>
             </details>
             <details class="faq-item">
               <summary class="faq-q">
                 <span>Are my notes or scores saved on a server?</span>
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
-              <p class="faq-a">No. Uploaded files are removed immediately after text extraction, and your session closes automatically when you close the browser tab.</p>
+              <div class="faq-panel">
+                <p class="faq-a">No. Uploaded files are removed immediately after text extraction, and your session closes automatically when you close the browser tab.</p>
+              </div>
             </details>
           </div>
         </section>
@@ -260,6 +290,7 @@
           </div>
           <button type="button" id="landing-final-cta" class="btn btn-primary btn-lg">
             Upload Your Notes
+            <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </section>
 
@@ -337,7 +368,7 @@
             <h1 id="heading-upload">Upload Your Handouts or Notes for <span id="upload-method-label">Multiple Choice</span></h1>
           </div>
           <div class="method-dropdown-wrap" id="upload-method-dropdown">
-            <button type="button" class="btn btn-outline btn-sm" id="upload-change-method-btn" data-go-step="method" aria-haspopup="true" aria-expanded="false">
+            <button type="button" class="btn btn-outline btn-sm" id="upload-change-method-btn" aria-haspopup="true" aria-expanded="false">
               Change Method
               <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             </button>
@@ -377,6 +408,9 @@
               <div class="capacity-head">
                 <span>Combined upload size</span>
                 <span class="tabular-nums" id="upload-size-text">0.00 MB / {{ max_upload_mb }} MB</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-label="Upload capacity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-size-bar-wrap">
+                <div class="progress-fill" id="upload-size-bar"></div>
               </div>
             </div>
 
@@ -512,7 +546,7 @@
         <div class="surface-panel generating-panel">
           <h1 id="heading-generate">Preparing Your Reviewer</h1>
           <p id="generating-status" class="section-lead">
-            Analyzing your study material and preparing your questions...
+            Analyzing your study material and preparing your questions&hellip;
           </p>
 
           <div class="gen-progress-wrap">
@@ -814,6 +848,6 @@
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/js/app.js?v=6" defer></script>
+  <script src="/js/app.js?v=7" defer></script>
 </body>
 </html>

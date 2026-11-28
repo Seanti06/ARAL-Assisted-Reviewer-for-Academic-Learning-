@@ -368,6 +368,16 @@
     $("hero-start-btn").addEventListener("click", startFlow);
     if ($("landing-final-cta")) $("landing-final-cta").addEventListener("click", startFlow);
 
+    document.querySelectorAll("[data-quick-method]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = btn.dataset.quickMethod;
+        if (!chosen) return;
+        state.method = chosen;
+        saveState();
+        goToStep("upload");
+      });
+    });
+
     document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
       tab.addEventListener("click", () => {
         const mode = tab.dataset.previewTab;
@@ -387,10 +397,7 @@
       miniFc.addEventListener("click", () => {
         flipped = !flipped;
         miniFc.classList.toggle("is-flipped", flipped);
-        $("hero-fc-side").textContent = flipped ? "Back · Tap to flip" : "Front · Tap to flip";
-        $("hero-fc-text").textContent = flipped
-          ? "Jupiter — the fifth planet from the Sun."
-          : "What is the largest planet in our solar system?";
+        miniFc.setAttribute("aria-pressed", String(flipped));
       });
     }
 
@@ -504,6 +511,17 @@
     sizeText.classList.toggle("is-warn-text", pct >= 80 && !overLimit);
     sizeText.classList.toggle("is-bad-text", overLimit);
 
+    const sizeBar = $("upload-size-bar");
+    const sizeBarWrap = $("upload-size-bar-wrap");
+    if (sizeBar) {
+      sizeBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+      sizeBar.classList.toggle("is-warn", pct >= 80 && !overLimit);
+      sizeBar.classList.toggle("is-over", overLimit);
+    }
+    if (sizeBarWrap) {
+      sizeBarWrap.setAttribute("aria-valuenow", String(pct));
+    }
+
     const listEl = $("file-queue-list");
     const emptyEl = $("file-queue-empty");
     const hasFiles = state.queuedFiles.length > 0;
@@ -598,7 +616,7 @@
     state.queuedFiles.forEach((f) => formData.append("files", f));
 
     const btn = $("extract-btn");
-    setButtonLoading(btn, true, "Extracting...");
+    setButtonLoading(btn, true, "Extracting…");
     try {
       const data = await apiJson("/api/extract", { method: "POST", body: formData, retryOnDrop: true });
       state.extracted = data;
@@ -723,10 +741,10 @@
     state.pendingGeneration = true;
     saveState();
     goToStep("generate");
-    $("generating-status").textContent = "Analyzing your study material and preparing your questions...";
+    $("generating-status").textContent = "Analyzing your study material and preparing your questions…";
     $("gen-error-panel").classList.add("hidden");
     $("gen-complete-panel").classList.add("hidden");
-    $("gen-progress-bar").style.width = "38%";
+    $("gen-progress-bar").style.transform = "scaleX(0.38)";
     $("gen-progress-pct").textContent = "In Progress";
     setGenerationStageState(3, false);
 
@@ -736,7 +754,8 @@
       const elapsedSec = (Date.now() - genStartMs) / 1000;
       const visualStage = elapsedSec < 4 ? 3 : elapsedSec < 10 ? 4 : 5;
       setGenerationStageState(visualStage, false);
-      $("gen-progress-bar").style.width = `${Math.min(92, Math.round(38 + elapsedSec * 2.1))}%`;
+      const pctScale = Math.min(0.92, (38 + elapsedSec * 2.1) / 100);
+      $("gen-progress-bar").style.transform = `scaleX(${pctScale.toFixed(3)})`;
     }, 800);
 
     try {
@@ -747,13 +766,13 @@
         timeoutMs: 42000,
         retryOnDrop: true,
         onResuming: () => {
-          $("generating-status").textContent = "Tab returned — resuming reviewer generation...";
+          $("generating-status").textContent = "Tab returned — resuming reviewer generation…";
         },
       });
 
       if (genStageTimer) clearInterval(genStageTimer);
       setGenerationStageState(7, true);
-      $("gen-progress-bar").style.width = "100%";
+      $("gen-progress-bar").style.transform = "scaleX(1)";
       $("gen-progress-pct").textContent = "100%";
       const completeMsgEl = document.querySelector("#gen-complete-panel .complete-msg");
       if (completeMsgEl) {
@@ -898,7 +917,7 @@
       ? "Examination Mode (Locked)"
       : "Practice Mode";
     $("study-progress-badge").textContent = `${done} / ${total} ${isFlashcards ? "Rated" : "Answered"}`;
-    $("study-progress-bar").style.width = `${pct}%`;
+    $("study-progress-bar").style.transform = `scaleX(${(done / total).toFixed(3)})`;
 
     $("flashcard-workspace").classList.toggle("hidden", !isFlashcards);
     $("quiz-workspace").classList.toggle("hidden", isFlashcards);
@@ -922,7 +941,7 @@
     $("flashcard-card").classList.toggle("is-flipped", state.flashcardFlipped);
 
     if (state.flashcardFlipped && !state.flashcardReveals[item.id]) {
-      $("fc-answer-text").textContent = "Revealing answer...";
+      $("fc-answer-text").textContent = "Revealing answer…";
       $("fc-explanation-text").textContent = "";
       $("fc-takeaway-text").classList.add("hidden");
       try {
@@ -998,7 +1017,7 @@
     state.answers[item.id] = rating;
     const done = countAnswered();
     $("study-progress-badge").textContent = `${done} / ${items.length} Rated`;
-    $("study-progress-bar").style.width = `${Math.round((done / items.length) * 100)}%`;
+    $("study-progress-bar").style.transform = `scaleX(${(done / items.length).toFixed(3)})`;
     saveState();
 
     showToast(rating === "mastered" ? "Marked as Know It" : "Added to Difficult Cards", rating === "mastered" ? "success" : "warning");
@@ -1107,7 +1126,7 @@
         renderPracticeFeedbackBox(null);
         const done = countAnswered();
         $("study-progress-badge").textContent = `${done} / ${items.length} Answered`;
-        $("study-progress-bar").style.width = `${Math.round((done / items.length) * 100)}%`;
+        $("study-progress-bar").style.transform = `scaleX(${(done / items.length).toFixed(3)})`;
         renderNavigator();
         updateQuizActionButtons(item, items);
         saveState();
@@ -1130,7 +1149,7 @@
         charCounter.textContent = `${textarea.value.length} characters`;
         const done = countAnswered();
         $("study-progress-badge").textContent = `${done} / ${items.length} Answered`;
-        $("study-progress-bar").style.width = `${Math.round((done / items.length) * 100)}%`;
+        $("study-progress-bar").style.transform = `scaleX(${(done / items.length).toFixed(3)})`;
         renderNavigator();
         updateQuizActionButtons(item, items);
         saveState();
@@ -1198,7 +1217,7 @@
 
     const btn = $("q-next-btn");
     const isSubjective = item.item_type === "short_answer" || item.item_type === "create_task";
-    setButtonLoading(btn, true, isSubjective ? "Evaluating..." : "Checking...");
+    setButtonLoading(btn, true, isSubjective ? "Evaluating…" : "Checking…");
 
     try {
       const endpoint = isSubjective ? "/api/short-answer/evaluate" : "/api/quiz/check-answer";
@@ -1284,7 +1303,7 @@
 
     const btn =
       state.reviewer?.method === "flashcards" ? $("fc-finish-summary-btn") : $("q-next-btn");
-    if (btn) setButtonLoading(btn, true, "Grading...");
+    if (btn) setButtonLoading(btn, true, "Grading…");
     try {
       const data = await apiJson("/api/quiz/submit", {
         method: "POST",
@@ -1494,16 +1513,17 @@
           <span class="tabular-nums">${s.accuracy_percent.toFixed(0)}%</span>
         </div>
         <div class="bar-track">
-          <div class="bar-fill" data-pct="${s.accuracy_percent}"></div>
+          <div class="bar-fill ${barClass(s.accuracy_percent)}" data-pct="${s.accuracy_percent}"></div>
         </div>
       </div>`
       )
       .join("");
 
-    // Set width via DOM property so strict CSP (no inline style attributes) never blocks bar widths.
+    // Set scaleX via DOM property so strict CSP (no inline style attributes) never blocks bar widths.
     el.querySelectorAll(".bar-fill").forEach((bar) => {
       const pct = Number(bar.dataset.pct || 0);
-      bar.style.width = pct > 0 ? `${Math.max(4, pct)}%` : "0%";
+      const scale = pct > 0 ? Math.max(0.04, Math.min(1, pct / 100)) : 0;
+      bar.style.transform = `scaleX(${scale.toFixed(3)})`;
     });
   }
 
@@ -1661,7 +1681,7 @@
     if (missedIds.length === 0) return;
 
     const btn = $("retry-incorrect-btn");
-    setButtonLoading(btn, true, "Preparing Retry...");
+    setButtonLoading(btn, true, "Preparing Retry…");
     try {
       const data = await apiJson("/api/quiz/retry-incorrect", {
         method: "POST",
@@ -1772,6 +1792,25 @@
       });
     });
 
+    const changeMethodWrap = $("upload-method-dropdown");
+    const changeMethodBtn = $("upload-change-method-btn");
+    if (changeMethodWrap && changeMethodBtn) {
+      const setMenuOpen = (open) => {
+        changeMethodWrap.classList.toggle("is-open", open);
+        changeMethodBtn.setAttribute("aria-expanded", String(open));
+      };
+      changeMethodBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setMenuOpen(!changeMethodWrap.classList.contains("is-open"));
+      });
+      document.addEventListener("click", (e) => {
+        if (!changeMethodWrap.contains(e.target)) setMenuOpen(false);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setMenuOpen(false);
+      });
+    }
+
     document.querySelectorAll(".method-dropdown-item[data-switch-method]").forEach((item) => {
       item.addEventListener("click", () => {
         const nextMethod = item.dataset.switchMethod;
@@ -1783,6 +1822,8 @@
         renderConfigureView();
         const wrap = item.closest(".method-dropdown-wrap");
         if (wrap) wrap.classList.remove("is-open");
+        const trigger = $("upload-change-method-btn");
+        if (trigger) trigger.setAttribute("aria-expanded", "false");
         showToast(`Switched to ${METHOD_LABELS[nextMethod] || nextMethod}`, "success");
       });
     });
