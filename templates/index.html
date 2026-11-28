@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#05070B">
-  <title>ARAL — Assisted Reviewer for Academic Learning</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FAF8F5">
+  <title>ARAL: Assisted Reviewer for Academic Learning</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app.css?v=7">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app.css?v=11">
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -18,7 +18,7 @@
   <header class="app-header">
     <div class="container header-inner">
       <button type="button" id="brand-home-btn" class="brand-mark" aria-label="ARAL home">
-        <img src="/favicon.svg?v=3" alt="" class="brand-logo-img" width="34" height="34">
+        <img src="/favicon.svg?v=3" alt="" class="brand-logo-img" width="32" height="32">
         <span class="brand-text">ARAL</span>
       </button>
 
@@ -97,9 +97,9 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-copy">
-            <h1 class="hero-title">Turn Your Class Handouts Into Practice Quizzes.</h1>
+            <h1 class="hero-title">Practice Quizzes From Your Class Handouts</h1>
             <p class="hero-lead">
-              Upload your PDF, Word, or PowerPoint notes and practice with instant quizzes and flashcards before exam day.
+              Upload PDF, Word, PowerPoint, or Markdown notes up to {{ max_upload_mb }}&nbsp;MB. Build 35+ practice questions, flashcards, or a locked exam with no account required.
             </p>
             <div class="hero-actions">
               <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
@@ -107,18 +107,15 @@
                 <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
-            <p class="hero-specs tabular-nums">
-              PDF &middot; DOCX &middot; PPTX &middot; TXT &middot; MD &middot; Up to {{ max_upload_mb }}&nbsp;MB &middot; No account required
-            </p>
           </div>
 
-          <div class="hero-preview surface-panel" id="hero-preview-card" aria-label="Interactive study preview">
+          <div class="hero-preview" id="hero-preview-card" aria-label="Interactive study preview">
             <div class="preview-top">
               <div class="preview-tabs" role="tablist" aria-label="Preview mode">
                 <button type="button" class="preview-tab active" data-preview-tab="quiz" role="tab" aria-selected="true">Quiz</button>
                 <button type="button" class="preview-tab" data-preview-tab="flashcard" role="tab" aria-selected="false">Flashcard</button>
               </div>
-              <span class="preview-label">Interactive sample</span>
+              <span class="preview-label">Sample item</span>
             </div>
 
             <div id="hero-preview-quiz" class="preview-pane">
@@ -153,19 +150,19 @@
                   </span>
                 </button>
               </div>
-              <p class="preview-feedback" id="hero-preview-feedback" aria-live="polite">Tap an option to test instant feedback.</p>
+              <p class="preview-feedback" id="hero-preview-feedback" aria-live="polite">Select an option to check feedback.</p>
             </div>
 
             <div id="hero-preview-flashcard" class="preview-pane hidden">
               <div class="mini-fc-stage">
                 <button type="button" class="mini-flashcard" id="hero-mini-fc" aria-label="Flip sample flashcard" aria-pressed="false">
                   <span class="mini-fc-face mini-fc-front">
-                    <span class="mini-fc-tag" id="hero-fc-side">Front &middot; Tap to flip</span>
+                    <span class="mini-fc-tag" id="hero-fc-side">Front (tap to flip)</span>
                     <strong class="mini-fc-text" id="hero-fc-text">What is the largest planet in our solar system?</strong>
                   </span>
                   <span class="mini-fc-face mini-fc-back">
-                    <span class="mini-fc-tag">Back &middot; Tap to flip</span>
-                    <strong class="mini-fc-text">Jupiter &mdash; the fifth planet from the Sun.</strong>
+                    <span class="mini-fc-tag">Back (tap to flip)</span>
+                    <strong class="mini-fc-text">Jupiter, the fifth planet from the Sun.</strong>
                   </span>
                 </button>
               </div>
@@ -177,38 +174,50 @@
         <section id="landing-how-it-works" class="landing-block" aria-labelledby="how-heading">
           <div class="block-head">
             <h2 id="how-heading">How It Works</h2>
-            <p>Six focused steps from raw lecture handouts to exam-ready mastery.</p>
+            <p>Six steps from uploaded notes to a graded review sheet.</p>
           </div>
-          <ol class="workflow-rail surface-panel">
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">01</span>
-              <h3>Method</h3>
-              <p>Pick quiz, flashcards, or mixed.</p>
+          <ol class="steps-index">
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">1.</span>
+              <div>
+                <h3>Method</h3>
+                <p>Pick quiz, flashcards, or mixed.</p>
+              </div>
             </li>
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">02</span>
-              <h3>Upload</h3>
-              <p>Drop PDFs, slides, or docs.</p>
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">2.</span>
+              <div>
+                <h3>Upload</h3>
+                <p>Drop PDFs, slides, or docs.</p>
+              </div>
             </li>
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">03</span>
-              <h3>Customize</h3>
-              <p>Easy, normal, or hard.</p>
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">3.</span>
+              <div>
+                <h3>Customize</h3>
+                <p>Choose easy, normal, or hard.</p>
+              </div>
             </li>
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">04</span>
-              <h3>Generate</h3>
-              <p>Questions built from your notes.</p>
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">4.</span>
+              <div>
+                <h3>Generate</h3>
+                <p>Questions built directly from your notes.</p>
+              </div>
             </li>
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">05</span>
-              <h3>Study</h3>
-              <p>Practice or take an exam.</p>
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">5.</span>
+              <div>
+                <h3>Study</h3>
+                <p>Practice with hints or take a locked exam.</p>
+              </div>
             </li>
-            <li class="workflow-cell">
-              <span class="workflow-idx tabular-nums">06</span>
-              <h3>Results</h3>
-              <p>Review answers and save as PDF.</p>
+            <li class="steps-row">
+              <span class="steps-num tabular-nums">6.</span>
+              <div>
+                <h3>Results</h3>
+                <p>Review explanations and save as PDF.</p>
+              </div>
             </li>
           </ol>
         </section>
@@ -217,11 +226,11 @@
         <section id="landing-methods-overview" class="landing-block" aria-labelledby="methods-overview-heading">
           <div class="block-head block-head-split">
             <div>
-              <h2 id="methods-overview-heading">7 Ways to Review</h2>
-              <p>Select any format below to jump straight into uploading your notes.</p>
+              <h2 id="methods-overview-heading">7 Reviewing Formats</h2>
+              <p>Select a format to open the uploader directly.</p>
             </div>
           </div>
-          <div class="methods-catalog surface-panel">
+          <div class="methods-catalog">
             {% for method in methods %}
             <button type="button" class="catalog-row" data-quick-method="{{ method.id }}">
               <div class="catalog-row-main">
@@ -239,7 +248,7 @@
 
         <!-- Common Questions -->
         <section id="landing-faq" class="landing-block faq-section" aria-labelledby="faq-heading">
-          <div class="block-head faq-head">
+          <div class="block-head">
             <h2 id="faq-heading">Common Questions</h2>
           </div>
           <div class="faq-list">
@@ -283,10 +292,10 @@
         </section>
 
         <!-- Bottom CTA -->
-        <section class="landing-block landing-final-cta surface-panel" aria-label="Get started">
+        <section class="landing-block landing-final-cta" aria-label="Get started">
           <div class="final-cta-copy">
-            <h2>Ready to turn your notes into practice?</h2>
-            <p>Pick a format, upload your handouts, and start testing yourself in under a minute.</p>
+            <h2>Start a study session</h2>
+            <p>Choose a question format, upload your handouts, and begin reviewing.</p>
           </div>
           <button type="button" id="landing-final-cta" class="btn btn-primary btn-lg">
             Upload Your Notes
@@ -348,7 +357,7 @@
           {% endfor %}
         </div>
 
-        <div class="step-action-bar surface-panel">
+        <div class="step-action-bar">
           <div class="action-bar-left">
             <button type="button" id="method-back-btn" class="btn btn-outline">Back to Home</button>
             <button type="button" id="method-clear-btn" class="btn btn-ghost" disabled>Clear Selection</button>
@@ -363,25 +372,13 @@
     <!-- STEP 2: DOCUMENT UPLOAD -->
     <section id="view-upload" class="view-section hidden" aria-labelledby="heading-upload">
       <div class="container">
-        <div class="section-head section-head-row">
-          <div>
-            <h1 id="heading-upload">Upload Your Handouts or Notes for <span id="upload-method-label">Multiple Choice</span></h1>
-          </div>
-          <div class="method-dropdown-wrap" id="upload-method-dropdown">
-            <button type="button" class="btn btn-outline btn-sm" id="upload-change-method-btn" aria-haspopup="true" aria-expanded="false">
-              Change Method
-              <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="method-dropdown-menu" role="menu" aria-label="Switch reviewing method">
-              {% for method in methods %}
-              <button type="button" class="method-dropdown-item" data-switch-method="{{ method.id }}" role="menuitem">{{ method.title }}</button>
-              {% endfor %}
-            </div>
-          </div>
+        <div class="section-head upload-section-head">
+          <h1 id="heading-upload">Upload Your Handouts or Notes for <span id="upload-method-label">Multiple Choice</span></h1>
+          <p class="section-lead">Add PDF, Word, PowerPoint, or text files to build your reviewer.</p>
         </div>
 
         <div class="upload-layout">
-          <div class="surface-panel">
+          <div class="upload-sheet">
             <div
               id="dropzone"
               class="dropzone"
@@ -393,14 +390,12 @@
                 multiple
                 accept=".pdf,.docx,.pptx,.txt,.md"
               >
-              <span class="dropzone-icon-wrap" aria-hidden="true">
-                <svg class="dropzone-icon" viewBox="0 0 24 24">
-                  <path d="M12 16V4M7 9l5-5 5 5" />
-                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                </svg>
-              </span>
+              <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4M7 9l5-5 5 5" />
+                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
               <p class="dropzone-title">Drag and drop your handouts or slides here</p>
-              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT, MD &middot; Max {{ max_upload_mb }} MB combined</p>
+              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT, MD (max {{ max_upload_mb }}&nbsp;MB combined)</p>
               <button type="button" id="browse-files-btn" class="btn btn-outline btn-sm">Browse Files</button>
             </div>
 
@@ -415,7 +410,7 @@
             </div>
 
             <div id="file-queue-empty" class="empty-state">
-              <p>No documents queued yet. Add up to {{ max_files }} files ({{ max_upload_mb }} MB total).</p>
+              <p>No documents queued yet. Add up to {{ max_files }} files ({{ max_upload_mb }}&nbsp;MB total).</p>
             </div>
 
             <ul id="file-queue-list" class="file-list hidden" aria-label="Queued files"></ul>
@@ -445,13 +440,23 @@
               We'll generate as many questions as your document supports for <strong id="config-method-badge">Multiple Choice</strong>.
             </p>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" data-go-step="method">Switch Method</button>
+          <div class="method-dropdown-wrap" id="config-method-dropdown">
+            <button type="button" class="btn btn-outline btn-sm" id="config-change-method-btn" aria-haspopup="true" aria-expanded="false">
+              Change Method
+              <svg class="icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="method-dropdown-menu" role="menu" aria-label="Switch reviewing method">
+              {% for method in methods %}
+              <button type="button" class="method-dropdown-item" data-switch-method="{{ method.id }}" role="menuitem">{{ method.title }}</button>
+              {% endfor %}
+            </div>
+          </div>
         </div>
 
         <form id="configure-form" class="config-layout" novalidate>
           <div class="config-main-col">
             <!-- Difficulty Selection -->
-            <div class="surface-panel config-card">
+            <div class="config-section">
               <h2>Difficulty Level</h2>
               <div class="difficulty-cards" role="radiogroup" aria-label="Difficulty selection">
                 <label class="choice-card">
@@ -473,7 +478,7 @@
             </div>
 
             <!-- Study Mode -->
-            <div class="surface-panel config-card" id="study-mode-group">
+            <div class="config-section" id="study-mode-group">
               <h2>Study Mode</h2>
               <div class="segmented-cards">
                 <label class="choice-card">
@@ -491,11 +496,9 @@
                 Flashcards use interactive 3D flip cards and self-rating.
               </p>
             </div>
-          </div>
 
-          <aside class="config-side-col">
             <!-- Preferences -->
-            <div class="surface-panel config-card">
+            <div class="config-section">
               <h2>Preferences</h2>
               <div class="toggles-stack">
                 <label class="switch-row">
@@ -523,16 +526,20 @@
                 </label>
               </div>
             </div>
+          </div>
 
+          <aside class="config-side-col">
             <!-- Summary & Actions -->
-            <div class="surface-panel config-card">
+            <div class="config-section config-summary-section">
               <h2>Summary</h2>
-              <dl class="summary-dl" id="config-summary-box"></dl>
-              <div class="panel-actions panel-actions-split">
-                <button type="button" id="config-back-btn" class="btn btn-outline" data-go-step="upload">Back</button>
-                <button type="submit" id="generate-btn" class="btn btn-primary">
-                  Generate Reviewer
-                </button>
+              <div class="summary-sheet">
+                <dl class="summary-dl" id="config-summary-box"></dl>
+                <div class="panel-actions panel-actions-split">
+                  <button type="button" id="config-back-btn" class="btn btn-outline" data-go-step="upload">Back</button>
+                  <button type="submit" id="generate-btn" class="btn btn-primary">
+                    Generate Reviewer
+                  </button>
+                </div>
               </div>
             </div>
           </aside>
@@ -584,7 +591,7 @@
     <!-- STEP 5: STUDY WORKSPACE -->
     <section id="view-study" class="view-section hidden" aria-labelledby="study-session-title">
       <div class="container">
-        <div class="study-topbar surface-panel">
+        <div class="study-topbar">
           <div class="study-meta">
             <h1 id="study-session-title">Study Reviewer</h1>
             <div class="study-badges">
@@ -707,8 +714,10 @@
             <div class="nav-grid" id="q-nav-grid"></div>
             <div class="nav-legend" id="q-nav-legend">
               <span><i class="dot dot-current"></i> Current</span>
-              <span><i class="dot dot-answered"></i> Answered</span>
+              <span class="exam-only-legend hidden"><i class="dot dot-answered"></i> Answered</span>
+              <span><i class="dot dot-unanswered"></i> Unanswered</span>
               <span class="practice-only-legend"><i class="dot dot-correct"></i> Correct</span>
+              <span class="practice-only-legend partial-only-legend hidden"><i class="dot dot-partial"></i> Partial</span>
               <span class="practice-only-legend"><i class="dot dot-incorrect"></i> Incorrect</span>
             </div>
           </aside>
@@ -719,7 +728,7 @@
     <!-- STEP 6: RESULTS & ANALYTICS -->
     <section id="view-results" class="view-section hidden" aria-labelledby="heading-results">
       <div class="container">
-        <div class="results-header surface-panel no-print">
+        <div class="results-header no-print">
           <div>
             <h1 id="heading-results">Your Results</h1>
             <p class="section-lead" id="results-subtitle"></p>
@@ -733,7 +742,7 @@
 
         <div class="summary-metrics no-print" id="results-summary-cards"></div>
 
-        <div class="export-bar surface-panel no-print">
+        <div class="export-bar no-print">
           <div class="export-left">
             <h2>Save Study Reviewer</h2>
             <p class="field-hint">Save all questions with highlighted answers and explanations as a PDF.</p>
@@ -783,7 +792,7 @@
 
   <footer class="app-footer no-print">
     <div class="container footer-grid">
-      <span><strong>ARAL</strong> &mdash; Assisted Reviewer for Academic Learning</span>
+      <span><strong>ARAL</strong>: Assisted Reviewer for Academic Learning</span>
       <span>&copy; 2026 ARAL</span>
     </div>
   </footer>
@@ -848,6 +857,6 @@
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/js/app.js?v=7" defer></script>
+  <script src="/js/app.js?v=11" defer></script>
 </body>
 </html>

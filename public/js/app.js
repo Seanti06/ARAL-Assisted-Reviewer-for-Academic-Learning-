@@ -411,8 +411,8 @@
         const fb = $("hero-preview-feedback");
         if (fb) {
           fb.textContent = ok
-            ? "Correct! There are 7 continents on Earth."
-            : "Incorrect — there are 7 continents on Earth.";
+            ? "Correct. There are 7 continents on Earth."
+            : "Incorrect. There are 7 continents on Earth.";
           fb.classList.toggle("is-good", ok);
           fb.classList.toggle("is-bad", !ok);
         }
@@ -766,7 +766,7 @@
         timeoutMs: 42000,
         retryOnDrop: true,
         onResuming: () => {
-          $("generating-status").textContent = "Tab returned — resuming reviewer generation…";
+          $("generating-status").textContent = "Tab returned. Resuming reviewer generation…";
         },
       });
 
@@ -1198,7 +1198,7 @@
         ${state.showExplanations ? `<p><strong>Explanation:</strong> ${escapeHtml(fb.explanation)}</p>` : ""}
       `;
     } else {
-      const headline = fb.is_correct ? "Correct" : `Incorrect — Correct Answer: ${fb.correct_answer}`;
+      const headline = fb.is_correct ? "Correct" : `Incorrect. Correct answer: ${fb.correct_answer}`;
       box.innerHTML = `
         <p><strong>${escapeHtml(headline)}</strong></p>
         ${state.showExplanations ? `<p>${escapeHtml(fb.explanation)}</p>` : ""}
@@ -1243,8 +1243,13 @@
   function renderNavigator() {
     const items = state.reviewer.items;
     const isPractice = state.reviewer.study_mode === "practice";
+    const hasPartialTypes = items.some((it) => it.item_type === "short_answer" || it.item_type === "create_task");
+    document.querySelectorAll("#q-nav-legend .exam-only-legend").forEach((el) => {
+      el.classList.toggle("hidden", isPractice);
+    });
     document.querySelectorAll("#q-nav-legend .practice-only-legend").forEach((el) => {
-      el.classList.toggle("hidden", !isPractice);
+      const needsPartial = el.classList.contains("partial-only-legend");
+      el.classList.toggle("hidden", !isPractice || (needsPartial && !hasPartialTypes));
     });
     const countLabel = `${countAnswered()}/${items.length}`;
     $("nav-answered-count").textContent = countLabel;
@@ -1532,7 +1537,7 @@
     const r = state.results;
     if (!a || !r) return;
 
-    $("results-subtitle").textContent = `${state.reviewer.title} · ${METHOD_LABELS[state.reviewer.method]} · Mastery Band: ${a.mastery_band}`;
+    $("results-subtitle").textContent = `${state.reviewer.title} / ${METHOD_LABELS[state.reviewer.method]} / Mastery Band: ${a.mastery_band}`;
 
     const missed = r.filter((item) => item.verdict !== "correct");
     $("retry-incorrect-btn").classList.toggle("hidden", missed.length === 0);
@@ -1556,7 +1561,7 @@
       <div class="metric-card">
         <span class="metric-label">Needs Review</span>
         <span class="metric-value tabular-nums is-warn-text" id="res-miss-num">0</span>
-        <span class="metric-sub">${a.partial_count} partial · ${a.incorrect_count} incorrect</span>
+        <span class="metric-sub">${a.partial_count} partial, ${a.incorrect_count} incorrect</span>
       </div>
       <div class="metric-card">
         <span class="metric-label">Completion Time</span>
@@ -1581,7 +1586,7 @@
     const weakHtml =
       a.weak_areas && a.weak_areas.length
         ? a.weak_areas.map((w) => `<li class="rec-item"><strong>${escapeHtml(w.area)}</strong>: ${escapeHtml(w.advice)}</li>`).join("")
-        : `<li class="rec-item">No weak topics flagged — great work!</li>`;
+        : `<li class="rec-item">No weak topics flagged. Good work.</li>`;
 
     $("recommendations-panel").innerHTML = `
       <div><h3>Strengths</h3><ul class="rec-list">${strengthsHtml}</ul></div>
@@ -1609,7 +1614,7 @@
                 .map((opt) => {
                   const isCorrect = opt.trim().toLowerCase() === normCorrect;
                   return isCorrect
-                    ? `<li><span class="print-opt-correct">${escapeHtml(opt)} &#10003;</span></li>`
+                    ? `<li><span class="print-opt-correct">${escapeHtml(opt)} (Correct)</span></li>`
                     : `<li>${escapeHtml(opt)}</li>`;
                 })
                 .join("")}</ol>`
@@ -1631,7 +1636,7 @@
 
     sheet.innerHTML = `
       <h1 class="print-sheet-title">${escapeHtml(title)}</h1>
-      <p class="print-sheet-meta">${escapeHtml(METHOD_LABELS[state.reviewer.method] || "")} &middot; ${items.length} Questions &amp; Answer Key</p>
+      <p class="print-sheet-meta">${escapeHtml(METHOD_LABELS[state.reviewer.method] || "")}, ${items.length} Questions &amp; Answer Key</p>
       ${rowsHtml}
     `;
   }
@@ -1660,7 +1665,7 @@
           <div class="question-tags">
             <strong>#${num}</strong>
             <span class="badge">${escapeHtml(TYPE_LABELS[item.item_type] || item.item_type)}</span>
-            <span class="badge">${escapeHtml(item.chapter)} · ${escapeHtml(item.topic)}</span>
+            <span class="badge">${escapeHtml(item.chapter)} / ${escapeHtml(item.topic)}</span>
           </div>
           <span class="verdict-pill is-${escapeHtml(item.verdict)}">
             ${escapeHtml(item.verdict.toUpperCase())}
@@ -1792,8 +1797,8 @@
       });
     });
 
-    const changeMethodWrap = $("upload-method-dropdown");
-    const changeMethodBtn = $("upload-change-method-btn");
+    const changeMethodWrap = $("config-method-dropdown");
+    const changeMethodBtn = $("config-change-method-btn");
     if (changeMethodWrap && changeMethodBtn) {
       const setMenuOpen = (open) => {
         changeMethodWrap.classList.toggle("is-open", open);
@@ -1822,7 +1827,7 @@
         renderConfigureView();
         const wrap = item.closest(".method-dropdown-wrap");
         if (wrap) wrap.classList.remove("is-open");
-        const trigger = $("upload-change-method-btn");
+        const trigger = $("config-change-method-btn");
         if (trigger) trigger.setAttribute("aria-expanded", "false");
         showToast(`Switched to ${METHOD_LABELS[nextMethod] || nextMethod}`, "success");
       });
@@ -1856,6 +1861,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    document.documentElement.setAttribute("data-theme", "light");
     restoreState();
     initLanding();
     initMethodStep();
