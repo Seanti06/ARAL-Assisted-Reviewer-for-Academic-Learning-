@@ -131,7 +131,7 @@ def evaluate_blank_subjective(item: SecretReviewerItem) -> EvaluatedItem:
         rubric_breakdown=[],
         strengths=[],
         missing_concepts=["No response submitted."],
-        feedback="No answer was submitted for this prompt. Review the model answer and rubric criteria.",
+        feedback="No answer was submitted for this prompt. Review the correct answer and rubric criteria.",
         bloom_level=item.bloom_level,
         knowledge_dimension=item.knowledge_dimension,
         bloom_rationale=item.bloom_rationale,

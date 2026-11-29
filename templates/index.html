@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app.css?v=23">
+  <link rel="stylesheet" href="/css/app.css?v=30">
 </head>
 <body data-max-upload-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -99,9 +99,9 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-copy">
-            <h1 class="hero-title"><mark class="paper-highlight">Practice Quizzes</mark> From Your Class Handouts</h1>
+            <h1 class="hero-title">Turn Your Notes Into Practice Reviewers</h1>
             <p class="hero-lead">
-              Upload PDF, Word, PowerPoint, or Markdown notes up to {{ max_upload_mb }}&nbsp;MB. Build 35+ practice questions, flashcards, or a locked exam with no account required.
+              Drop your lecture files or slides and start studying with quizzes, flashcards, or a mock exam.
             </p>
             <div class="hero-actions">
               <button type="button" id="hero-start-btn" class="btn btn-primary btn-lg">
@@ -219,7 +219,7 @@
                   <span class="faq-icon" aria-hidden="true"></span>
                 </summary>
                 <div class="faq-panel">
-                  <p class="faq-a">You can upload PDF, DOCX, PPTX, TXT, or Markdown handouts up to 4&nbsp;MB combined.</p>
+                  <p class="faq-a">You can upload PDF, Word, PowerPoint, or text handouts up to 4&nbsp;MB combined.</p>
                 </div>
               </details>
               <details class="faq-item">
@@ -228,7 +228,7 @@
                   <span class="faq-icon" aria-hidden="true"></span>
                 </summary>
                 <div class="faq-panel">
-                  <p class="faq-a">Yes. When your file includes exam-style questions and choices, ARAL keeps them verbatim and adds explanations, then fills extra items from any attached handouts.</p>
+                  <p class="faq-a">Yes. When your file already has exam questions and choices, ARAL keeps them as written and adds explanations, then fills extra items from any attached handouts.</p>
                 </div>
               </details>
               <details class="faq-item">
@@ -237,16 +237,16 @@
                   <span class="faq-icon" aria-hidden="true"></span>
                 </summary>
                 <div class="faq-panel">
-                  <p class="faq-a">Each generation targets at least 35 distinct questions and scales higher whenever your document covers more material.</p>
+                  <p class="faq-a">Each session builds at least 35 distinct questions and scales higher whenever your file covers more material.</p>
                 </div>
               </details>
               <details class="faq-item">
                 <summary class="faq-q">
-                  <span>Are my notes or scores saved on a server?</span>
+                  <span>Are my notes or scores saved online?</span>
                   <span class="faq-icon" aria-hidden="true"></span>
                 </summary>
                 <div class="faq-panel">
-                  <p class="faq-a">No. Uploaded files are removed immediately after text extraction, and your session closes automatically when you close the browser tab.</p>
+                  <p class="faq-a">No. Uploaded files are removed right after reading, and your session closes when you close the browser tab.</p>
                 </div>
               </details>
             </div>
@@ -289,7 +289,7 @@
           <div>
             <h1 id="heading-method">How Would You Like to Study Today?</h1>
             <p class="section-lead">
-              Choose your preferred reviewing method to begin transforming your learning materials.
+              Choose a study format to get started.
             </p>
           </div>
           <div id="method-selected-indicator" class="selected-indicator hidden" aria-live="polite">
@@ -371,13 +371,13 @@
                 <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
               </svg>
               <p class="dropzone-title">Drag and drop your handouts or slides here</p>
-              <p class="dropzone-sub">Supported formats: PDF, DOCX, PPTX, TXT, MD (max {{ max_upload_mb }}&nbsp;MB combined)</p>
+              <p class="dropzone-sub">Supported files: PDF, Word, PowerPoint, or text files (max {{ max_upload_mb }}&nbsp;MB total)</p>
               <button type="button" id="browse-files-btn" class="btn btn-outline btn-sm">Browse Files</button>
             </div>
 
             <div class="capacity-meter" aria-live="polite">
               <div class="capacity-head">
-                <span>Combined upload size</span>
+                <span>Total file size</span>
                 <span class="tabular-nums" id="upload-size-text">0.00 MB / {{ max_upload_mb }} MB</span>
               </div>
               <div class="progress-track" role="progressbar" aria-label="Upload capacity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-size-bar-wrap">
@@ -386,7 +386,7 @@
             </div>
 
             <div id="file-queue-empty" class="empty-state">
-              <p>No documents queued yet. Add up to {{ max_files }} files ({{ max_upload_mb }}&nbsp;MB total).</p>
+              <p>No files added yet. Add up to {{ max_files }} files ({{ max_upload_mb }}&nbsp;MB total).</p>
             </div>
 
             <ul id="file-queue-list" class="file-list hidden" aria-label="Queued files"></ul>
@@ -395,10 +395,10 @@
               <div class="action-bar-left">
                 <button type="button" id="add-more-files-btn" class="btn btn-outline btn-sm hidden">Add More Files</button>
                 <button type="button" id="remove-all-files-btn" class="btn btn-ghost btn-sm hidden">Remove All</button>
-                <button type="button" id="view-extract-modal-btn" class="btn btn-outline btn-sm hidden">View Analysis</button>
+                <button type="button" id="view-extract-modal-btn" class="btn btn-outline btn-sm hidden">Check Files</button>
               </div>
               <button type="button" id="extract-btn" class="btn btn-primary" disabled>
-                Extract Study Content
+                Read My Notes
               </button>
             </div>
           </div>
@@ -443,12 +443,12 @@
                 <label class="choice-card">
                   <input type="radio" name="difficulty" value="medium" checked>
                   <span class="choice-title">Normal</span>
-                  <span class="choice-sub">Balanced application &amp; concepts.</span>
+                  <span class="choice-sub">Main ideas and examples.</span>
                 </label>
                 <label class="choice-card">
                   <input type="radio" name="difficulty" value="hard">
                   <span class="choice-title">Hard</span>
-                  <span class="choice-sub">Deep analysis &amp; problem-solving.</span>
+                  <span class="choice-sub">Tougher problem questions.</span>
                 </label>
               </div>
             </div>
@@ -469,7 +469,7 @@
                 </label>
               </div>
               <p id="flashcard-mode-note" class="field-hint hidden">
-                Flashcards use interactive 3D flip cards and self-rating.
+                Flip cards to check what you know and mark tough items.
               </p>
             </div>
 
@@ -481,7 +481,7 @@
                   <input type="checkbox" id="randomize-order" name="randomize_order" checked>
                   <span>
                     <strong>Randomize question order</strong>
-                    <small>Shuffle items before starting.</small>
+                    <small>Shuffle questions before starting.</small>
                   </span>
                 </label>
 
@@ -497,7 +497,7 @@
                   <input type="checkbox" id="include-create-tasks" name="include_create_tasks" checked>
                   <span>
                     <strong>Include scenario tasks</strong>
-                    <small>Add open-ended synthesis tasks.</small>
+                    <small>Add real-life written questions.</small>
                   </span>
                 </label>
               </div>
@@ -540,12 +540,12 @@
           </div>
 
           <ol class="gen-stages" id="gen-stages-list">
-            <li class="gen-stage is-done" data-stage="1"><span class="stage-dot"></span><span>Reading uploaded documents</span></li>
-            <li class="gen-stage is-done" data-stage="2"><span class="stage-dot"></span><span>Extracting important concepts</span></li>
-            <li class="gen-stage is-active" data-stage="3"><span class="stage-dot"></span><span>Organizing topics and chapters</span></li>
-            <li class="gen-stage" data-stage="4"><span class="stage-dot"></span><span>Generating learning activities</span></li>
-            <li class="gen-stage" data-stage="5"><span class="stage-dot"></span><span>Validating questions and answers</span></li>
-            <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Preparing your reviewer</span></li>
+            <li class="gen-stage is-done" data-stage="1"><span class="stage-dot"></span><span>Reading your files</span></li>
+            <li class="gen-stage is-done" data-stage="2"><span class="stage-dot"></span><span>Finding key points</span></li>
+            <li class="gen-stage is-active" data-stage="3"><span class="stage-dot"></span><span>Sorting topics and chapters</span></li>
+            <li class="gen-stage" data-stage="4"><span class="stage-dot"></span><span>Writing your questions</span></li>
+            <li class="gen-stage" data-stage="5"><span class="stage-dot"></span><span>Checking questions and answers</span></li>
+            <li class="gen-stage" data-stage="6"><span class="stage-dot"></span><span>Getting your reviewer ready</span></li>
           </ol>
 
           <div id="gen-error-panel" class="gen-error-panel hidden">
@@ -610,12 +610,12 @@
               <div class="flashcard-face flashcard-back">
                 <div class="flashcard-answer-block">
                   <p class="fc-answer" id="fc-answer-text"></p>
-                  <p class="fc-takeaway hidden" id="fc-takeaway-text"></p>
+                  <p class="fc-takeaway hidden" id="fc-takeaway-wrap"><span class="paper-highlight is-green" id="fc-takeaway-text"></span></p>
                   <p class="fc-explanation" id="fc-explanation-text"></p>
                 </div>
                 <div class="flashcard-rate-row">
-                  <button type="button" id="fc-rate-review" class="btn btn-warning-outline btn-sm">Need More Review (1)</button>
-                  <button type="button" id="fc-rate-mastered" class="btn btn-success btn-sm">Know It (2)</button>
+                  <button type="button" id="fc-rate-review" class="btn btn-warning-outline btn-sm">Need More Review</button>
+                  <button type="button" id="fc-rate-mastered" class="btn btn-success btn-sm">Know It</button>
                 </div>
               </div>
             </div>
@@ -646,7 +646,7 @@
             <div class="fc-summary-actions">
               <button type="button" id="fc-restart-btn" class="btn btn-outline">Restart Review</button>
               <button type="button" id="fc-review-difficult-btn" class="btn btn-outline hidden">Review Difficult Cards</button>
-              <button type="button" id="fc-finish-summary-btn" class="btn btn-primary">View Performance Analytics</button>
+              <button type="button" id="fc-finish-summary-btn" class="btn btn-primary">View Results</button>
             </div>
           </div>
         </div>
@@ -670,7 +670,7 @@
             <p id="q-char-counter" class="char-counter tabular-nums hidden"></p>
 
             <div id="q-rubric-box" class="rubric-box hidden">
-              <h3>Assessment Rubric</h3>
+              <h3>What to Include</h3>
               <ul id="q-rubric-list"></ul>
             </div>
 
@@ -730,19 +730,19 @@
 
         <div class="results-tabs-bar no-print" role="tablist" aria-label="Results view">
           <button type="button" class="results-tab active" data-results-tab="review" role="tab" aria-selected="true">Review Answers</button>
-          <button type="button" class="results-tab" data-results-tab="insights" role="tab" aria-selected="false">Topic Insights</button>
+          <button type="button" class="results-tab" data-results-tab="insights" role="tab" aria-selected="false">By Topic</button>
         </div>
 
         <div id="results-tab-review" class="surface-panel no-print">
           <div class="review-list-head" id="results-review-section">
-            <h2>Item-by-Item Review</h2>
+            <h2>Answer Review</h2>
             <label class="review-filter-wrap">
               <span class="sr-only">Filter review items</span>
               <select id="review-filter-select" class="review-filter-select" aria-label="Filter review items">
-                <option value="all">All Items</option>
+                <option value="all">All Questions</option>
                 <option value="needs_review">Needs Review</option>
                 <option value="correct">Correct</option>
-                <option value="create">Create Tasks</option>
+                <option value="create">Scenario Tasks</option>
               </select>
             </label>
           </div>
@@ -751,7 +751,7 @@
 
         <div id="results-tab-insights" class="analytics-grid no-print hidden">
           <div class="surface-panel">
-            <h2>Topic Performance</h2>
+            <h2>Score by Topic</h2>
             <div id="chart-topics" class="bar-list"></div>
           </div>
 
@@ -794,19 +794,19 @@
   <div id="extract-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="extract-modal-title">
     <div class="modal-dialog modal-lg surface-panel">
       <div class="modal-head">
-        <h2 id="extract-modal-title">Document Analysis</h2>
-        <button type="button" id="extract-modal-close" class="btn-icon-only" aria-label="Close document analysis">
+        <h2 id="extract-modal-title">File Summary</h2>
+        <button type="button" id="extract-modal-close" class="btn-icon-only" aria-label="Close file summary">
           <svg class="icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div id="extract-result-body">
         <div class="stat-strip">
           <div class="stat-box">
-            <span class="stat-label">Extracted Words</span>
+            <span class="stat-label">Words Found</span>
             <strong class="stat-val tabular-nums" id="extract-words">0</strong>
           </div>
           <div class="stat-box">
-            <span class="stat-label">Detected Chapters</span>
+            <span class="stat-label">Topics Found</span>
             <strong class="stat-val tabular-nums" id="extract-chapter-count">0</strong>
           </div>
         </div>
@@ -814,12 +814,12 @@
         <div id="extract-warnings" class="warning-list hidden"></div>
 
         <div id="extract-chapters-wrap" class="chapters-preview hidden">
-          <h3>Detected Sections</h3>
+          <h3>Topics Found</h3>
           <div id="extract-chapters-chips" class="chip-group"></div>
         </div>
 
         <div class="preview-snippet">
-          <h3>Content Preview</h3>
+          <h3>Notes Preview</h3>
           <p id="extract-text-preview"></p>
         </div>
       </div>
@@ -833,6 +833,6 @@
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/js/app.js?v=17" defer></script>
+  <script src="/js/app.js?v=23" defer></script>
 </body>
 </html>

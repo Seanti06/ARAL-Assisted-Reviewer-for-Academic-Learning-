@@ -11,8 +11,8 @@
     true_false: "True or False",
     identification: "Identification",
     fill_in_the_blanks: "Fill in the Blanks",
-    short_answer: "Short-Answer Questions",
-    mixed: "Mixed Examination",
+    short_answer: "Short Answer",
+    mixed: "Mixed Quiz",
   };
 
   const DIFFICULTY_LABELS = {
@@ -29,7 +29,7 @@
     identification: "Identification",
     fill_in_the_blanks: "Fill in the Blanks",
     short_answer: "Short Answer",
-    create_task: "Create Practical Task",
+    create_task: "Scenario Task",
   };
 
   const BLOOM_LEVELS = ["Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"];
@@ -112,16 +112,49 @@
     return `${mins}:${rem}`;
   }
 
+  let toastTimerHandle = null;
+
+  function clearToast() {
+    if (toastTimerHandle) {
+      clearTimeout(toastTimerHandle);
+      toastTimerHandle = null;
+    }
+    const region = $("toast-region");
+    if (region) region.innerHTML = "";
+  }
+
   function showToast(message, kind = "success") {
     const region = $("toast-region");
+    if (toastTimerHandle) {
+      clearTimeout(toastTimerHandle);
+      toastTimerHandle = null;
+    }
     region.innerHTML = "";
     const toast = document.createElement("div");
     toast.className = `toast-item is-${kind}`;
     toast.textContent = message;
     region.appendChild(toast);
-    setTimeout(() => {
-      toast.remove();
-    }, 3600);
+
+    const dismiss = () => {
+      toast.classList.add("is-leaving");
+      setTimeout(() => {
+        toast.remove();
+      }, 150);
+    };
+
+    const scheduleDismiss = (delayMs = 3600) => {
+      if (toastTimerHandle) clearTimeout(toastTimerHandle);
+      toastTimerHandle = setTimeout(dismiss, delayMs);
+    };
+
+    toast.addEventListener("pointerenter", () => {
+      if (toastTimerHandle) {
+        clearTimeout(toastTimerHandle);
+        toastTimerHandle = null;
+      }
+    });
+    toast.addEventListener("pointerleave", () => scheduleDismiss(1600));
+    scheduleDismiss(3600);
   }
 
   function openModal({ title, body, okLabel = "Confirm", onConfirm }) {
@@ -333,6 +366,7 @@
     }
 
     clearAlert();
+    clearToast();
     state.step = step;
     ["landing", "method", "upload", "configure", "generate", "study", "results"].forEach((name) => {
       $(`view-${name}`).classList.toggle("hidden", name !== step);
@@ -483,7 +517,7 @@
               </span>
               <span class="mini-fc-face mini-fc-back">
                 <span class="mini-fc-tag">Back (tap to flip)</span>
-                <strong class="mini-fc-text">100&deg;C (212&deg;F) — water turns from liquid to steam.</strong>
+                <strong class="mini-fc-text">100&deg;C (212&deg;F). Water turns from liquid to steam.</strong>
               </span>
             </button>
           </div>
@@ -559,10 +593,10 @@
             <li>Notes less stress before exam day</li>
           </ul>
           <div>
-            <button type="button" id="hero-sa-toggle" class="btn btn-outline btn-sm">Reveal Model Answer</button>
+            <button type="button" id="hero-sa-toggle" class="btn btn-outline btn-sm">Reveal Correct Answer</button>
           </div>
           <div id="hero-sa-model" class="format-model-box hidden">
-            <strong>Model Answer:</strong> Short daily reviews help your brain remember lessons longer without getting overwhelmed the night before.
+            <strong>Correct Answer:</strong> Short daily reviews help your brain remember lessons longer without getting overwhelmed the night before.
           </div>
         `;
         const saBtn = $("hero-sa-toggle");
@@ -571,7 +605,7 @@
           saBtn.addEventListener("click", () => {
             const willShow = saModel.classList.contains("hidden");
             saModel.classList.toggle("hidden", !willShow);
-            saBtn.textContent = willShow ? "Hide Model Answer" : "Reveal Model Answer";
+            saBtn.textContent = willShow ? "Hide Correct Answer" : "Reveal Correct Answer";
           });
         }
         return;
@@ -583,8 +617,8 @@
           <p class="preview-question">Mixed mode blends Multiple Choice, True/False, Identification, Fill in the Blanks, and Short Answer in one quiz.</p>
         </div>
         <div class="preview-options">
-          <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">A.</span><span>True — mixes different question types in one exam</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
-          <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">B.</span><span>False — repeats one item type only</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          <button type="button" class="preview-opt" data-correct="true"><span class="opt-letter">A.</span><span>True. Mixes different question types in one exam.</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
+          <button type="button" class="preview-opt" data-correct="false"><span class="opt-letter">B.</span><span>False. Repeats one question type only.</span><span class="opt-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>
         </div>
       `;
       bindHeroOptionGroup(heroStageEl);
@@ -770,9 +804,12 @@
         chapWrap.classList.add("hidden");
       }
 
-      const preview = state.extracted.combined_text.slice(0, 900);
+      const cleanPreviewSource = String(state.extracted.combined_text || "")
+        .replace(/^===\s*SOURCE:\s*([^=]+?)\s*===\s*/gm, "$1\n")
+        .trim();
+      const preview = cleanPreviewSource.slice(0, 900);
       $("extract-text-preview").textContent =
-        state.extracted.combined_text.length > 900 ? `${preview}...` : preview;
+        cleanPreviewSource.length > 900 ? `${preview}...` : preview;
     }
   }
 
@@ -796,7 +833,7 @@
     state.queuedFiles.forEach((f) => formData.append("files", f));
 
     const btn = $("extract-btn");
-    setButtonLoading(btn, true, "Extracting…");
+    setButtonLoading(btn, true, "Reading…");
     try {
       const data = await apiJson("/api/extract", { method: "POST", body: formData, retryOnDrop: true });
       state.extracted = data;
@@ -804,7 +841,7 @@
       saveState();
       renderUploadView();
       openExtractModal();
-      showToast("Documents extracted and validated!", "success");
+      showToast("Files ready.", "success");
       if (data.warnings && data.warnings.length > 0) {
         showAlert(data.warnings[0], "warning");
       }
@@ -1123,7 +1160,7 @@
     if (state.flashcardFlipped && !state.flashcardReveals[item.id]) {
       $("fc-answer-text").textContent = "Revealing answer…";
       $("fc-explanation-text").textContent = "";
-      $("fc-takeaway-text").classList.add("hidden");
+      $("fc-takeaway-wrap").classList.add("hidden");
       try {
         const revealed = await apiJson("/api/flashcards/reveal", {
           method: "POST",
@@ -1158,10 +1195,10 @@
       $("fc-answer-text").textContent = reveal.answer;
       $("fc-explanation-text").textContent = state.showExplanations ? reveal.explanation : "";
       if (reveal.key_takeaway) {
-        $("fc-takeaway-text").textContent = `Key takeaway: ${reveal.key_takeaway}`;
-        $("fc-takeaway-text").classList.remove("hidden");
+        $("fc-takeaway-text").textContent = `Keywords: ${reveal.key_takeaway}`;
+        $("fc-takeaway-wrap").classList.remove("hidden");
       } else {
-        $("fc-takeaway-text").classList.add("hidden");
+        $("fc-takeaway-wrap").classList.add("hidden");
       }
     }
 
@@ -1317,8 +1354,8 @@
       textarea.className = "input-field textarea-field";
       textarea.placeholder =
         item.item_type === "create_task"
-          ? "Draft your design, proposal, or scenario solution addressing each rubric criterion..."
-          : "Write a clear, concise explanation grounded in your notes...";
+          ? "Write your answer covering each point below..."
+          : "Write a clear answer based on your notes...";
       textarea.value = savedAnswer ? String(savedAnswer) : "";
       charCounter.classList.remove("hidden");
       charCounter.textContent = `${textarea.value.length} characters`;
@@ -1367,21 +1404,32 @@
     box.classList.add(statusClass);
 
     if (fb.rubric_breakdown) {
+      const verdictLabel = fb.verdict
+        ? fb.verdict.charAt(0).toUpperCase() + fb.verdict.slice(1)
+        : "Reviewed";
       const rubricRows = fb.rubric_breakdown
         .map((r) => `<li><strong>${escapeHtml(r.criterion)}</strong> (${escapeHtml(r.met)}): ${escapeHtml(r.feedback)}</li>`)
         .join("");
       box.innerHTML = `
-        <p><strong>AI Rubric Score: ${escapeHtml(fb.score_percent)}% (${escapeHtml(fb.verdict)})</strong></p>
+        <p><strong>Score: ${escapeHtml(fb.score_percent)}% (${escapeHtml(verdictLabel)})</strong></p>
         <p>${escapeHtml(fb.feedback)}</p>
         ${rubricRows ? `<ul>${rubricRows}</ul>` : ""}
         <p><strong>Correct Answer:</strong> ${escapeHtml(fb.model_answer)}</p>
         ${state.showExplanations ? `<p><strong>Explanation:</strong> ${escapeHtml(fb.explanation)}</p>` : ""}
       `;
     } else {
-      const headline = fb.is_correct ? "Correct" : `Incorrect. Correct answer: ${fb.correct_answer}`;
+      const currentItem = state.reviewer && state.reviewer.items ? state.reviewer.items[state.currentIndex] : null;
+      const highlightsChoice = Boolean(
+        currentItem && (currentItem.item_type === "multiple_choice" || currentItem.item_type === "true_false")
+      );
+      const headline = fb.is_correct
+        ? "Correct."
+        : highlightsChoice
+        ? "Incorrect."
+        : `Incorrect. Correct answer: ${fb.correct_answer}`;
       box.innerHTML = `
         <p><strong>${escapeHtml(headline)}</strong></p>
-        ${state.showExplanations ? `<p>${escapeHtml(fb.explanation)}</p>` : ""}
+        ${highlightsChoice || state.showExplanations ? `<p>${escapeHtml(fb.explanation)}</p>` : ""}
       `;
     }
   }
@@ -1717,7 +1765,7 @@
     const r = state.results;
     if (!a || !r) return;
 
-    $("results-subtitle").textContent = `${state.reviewer.title} / ${METHOD_LABELS[state.reviewer.method]} / Mastery Band: ${a.mastery_band}`;
+    $("results-subtitle").textContent = `${state.reviewer.title} / ${METHOD_LABELS[state.reviewer.method]} / Level: ${a.mastery_band}`;
 
     const missed = r.filter((item) => item.verdict !== "correct");
     $("retry-incorrect-btn").classList.toggle("hidden", missed.length === 0);
@@ -1736,7 +1784,7 @@
       <div class="metric-card">
         <span class="metric-label">Correct Answers</span>
         <span class="metric-value tabular-nums is-good-text" id="res-ok-num">0</span>
-        <span class="metric-sub">Full mastery</span>
+        <span class="metric-sub">Answered right</span>
       </div>
       <div class="metric-card">
         <span class="metric-label">Needs Review</span>
@@ -1854,7 +1902,7 @@
         <p class="review-prompt">${escapeHtml(item.prompt)}</p>
         <p class="review-detail"><strong>Your response:</strong> ${escapeHtml(item.user_answer_display)}</p>
         <p class="review-detail"><strong>Correct Answer:</strong> ${escapeHtml(item.model_answer || item.correct_answer)}</p>
-        ${item.feedback ? `<p class="review-detail"><strong>AI Feedback:</strong> ${escapeHtml(item.feedback)}</p>` : ""}
+        ${item.feedback ? `<p class="review-detail"><strong>Feedback:</strong> ${escapeHtml(item.feedback)}</p>` : ""}
         ${state.showExplanations ? `<p class="review-detail"><strong>Explanation:</strong> ${escapeHtml(item.explanation)}</p>` : ""}
       </article>`
       )

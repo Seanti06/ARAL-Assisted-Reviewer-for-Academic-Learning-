@@ -120,8 +120,8 @@ def _build_reviewer_schema(request: GenerateRequest) -> dict[str, Any]:
         item_props["a"] = {"type": "string", "enum": ["True", "False"]}
         req_fields.append("a")
     elif method == "flashcards":
-        item_props["a"] = {"type": "string", "description": "Concise back-of-card answer."}
-        item_props["kt"] = {"type": "string", "description": "1-line takeaway."}
+        item_props["a"] = {"type": "string", "description": "Short, scannable flashcard answer (max ~18 words)."}
+        item_props["kt"] = {"type": "string", "description": "3-5 comma-separated study keywords."}
         req_fields.extend(["a", "kt"])
     elif method in ("identification", "fill_in_the_blanks"):
         item_props["a"] = {"type": "string", "description": "Exact term or missing phrase."}
@@ -136,9 +136,17 @@ def _build_reviewer_schema(request: GenerateRequest) -> dict[str, Any]:
         item_props["rc"] = {"type": "array", "items": {"type": "string"}}
         req_fields.extend(["a", "ma", "rc"])
 
+    exp_desc = (
+        "Brief 1-line quick note (max ~15 words) WITHOUT 'Based on the uploaded document,'."
+        if method == "flashcards"
+        else "1 single sentence starting with 'Based on the uploaded document,' citing exact wording from the document."
+    )
     item_props.update(
         {
-            "e": {"type": "string", "description": "1 crisp sentence explanation (max 12 words)."},
+            "e": {
+                "type": "string",
+                "description": exp_desc,
+            },
             "b": {"type": "string", "enum": _BLOOM_ENUM},
             "k": {"type": "string", "enum": _KNOWLEDGE_ENUM},
             "c": {"type": "integer", "description": "0-based index into the top-level chapters array."},
@@ -218,7 +226,7 @@ CRITICAL RULES:
 1. STRICT DOCUMENT-ONLY GROUNDING: Base every question, answer, option, explanation, chapter, and topic ONLY on the uploaded study material inside <study_material>...</study_material>. NEVER search the internet, NEVER use external web sources, and NEVER invent or pull outside facts.
 2. EXAM-STYLE INPUT PRESERVATION (HIGHEST PRIORITY):
    - Inspect <study_material> for existing exam/quiz questions (numbered questions, A/B/C/D options, True/False items, or Q&A pairs).
-   - If the document contains existing exam questions, preserve EVERY existing question prompt and its exact answer choices (`options`) verbatim—do NOT reword the questions or alter/replace the selections. Determine the accurate `correct_option_index` / `correct_answer` and add a crisp 1-sentence `explanation`.
+   - If the document contains existing exam questions, preserve EVERY existing question prompt and its exact answer choices (`options`) verbatim—do NOT reword the questions or alter/replace the selections. Determine the accurate `correct_option_index` / `correct_answer` and add 1 single-sentence `explanation` starting with `"Based on the uploaded document,"`.
    - If the document contains BOTH existing exam questions AND lecture handouts/notes, include all preserved exam questions verbatim first, then generate additional non-redundant questions from the handout sections to reach the target count.
    - If the document contains ONLY handouts/notes (no pre-written exam questions), generate all questions strictly from the handout content.
 3. WORDING FIDELITY & EXHAUSTIVE CONTENT PARSING (NEVER RELY ON PAGE COUNT):
@@ -231,7 +239,7 @@ CRITICAL RULES:
    - Classify each item by the ACTUAL COGNITIVE PROCESS the student must perform to arrive at the answer — NEVER rely superficially on action verbs alone.
    - Assign one cognitive level: Remember, Understand, Apply, Analyze, Evaluate, or Create.
    - Assign one knowledge dimension: Factual, Conceptual, Procedural, or Metacognitive.
-   - Keep `explanation` to 1 crisp sentence (max 15 words) so large question sets generate quickly.
+   - For all question types EXCEPT `flashcard`, keep `explanation` to 1 single sentence only (max ~28 words), MUST start with `"Based on the uploaded document,"`, and quote/ground directly word-for-word from `<study_material>`.
 4. Authentic Create-Level Tasks:
    - Never force a `Create`-level objective into a multiple-choice question.
    - Every `Create` item MUST use `item_type = "create_task"` and present an authentic practical task, design activity, proposal, architecture/study plan, or scenario synthesis rooted in the material, with 3-4 concrete `rubric_criteria` and a thorough `model_answer`.
@@ -240,9 +248,9 @@ CRITICAL RULES:
    - `true_false`: `options` = [], `correct_answer` MUST be strictly "True" or "False".
    - `identification`: `options` = [], concise exact term/concept in `correct_answer`, plus helpful synonyms/abbreviations in `acceptable_answers`.
    - `fill_in_the_blanks`: `options` = [], `prompt` contains a clear `_____` blank, `correct_answer` is the missing word/phrase, plus `acceptable_answers`.
-   - `flashcard`: `options` = [], `prompt` is a clear active-recall front prompt/question, `correct_answer` is a crisp back-of-card answer, `key_takeaway` is a memorable 1-line summary.
+   - `flashcard`: `options` = [], `prompt` is a crisp front cue (max ~14 words), `correct_answer` is a short scannable back-of-card answer (max ~18 words, never a multi-sentence paragraph), `key_takeaway` is 3-5 comma-separated keywords, and `explanation` is a brief 1-line note (max ~15 words) that NEVER starts with `"Based on the uploaded document,"` and avoids repeating the answer.
    - `short_answer` or `create_task`: `options` = [], `rubric_criteria` has 3-4 gradable criteria, `model_answer` is a complete exemplar answer, `correct_answer` is a concise summary of the expected answer.
-6. Provide a clear, educational `explanation` for every single item so students learn from both right and wrong attempts.
+6. For every non-flashcard item, provide 1 single-sentence `explanation` starting with `"Based on the uploaded document,"` using exact word-for-word grounding from `<study_material>` so students can verify answers against their notes (`flashcard` items are exempt—keep them brief without that prefix).
 7. TITLE: Set `title` to the full overarching subject, course title, or main handout title from the top of <study_material> (not just a single subtopic or shortened 2-word heading when multiple topics exist). Disregard and omit any trademarks, brand names, publisher/school names, or trademark/copyright symbols (™, ®, ©)."""
 
 _EVALUATION_SYSTEM_PROMPT = """You are ARAL's fair, constructive academic grader.
@@ -468,8 +476,13 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         else ""
     )
 
+    exp_key_rule = (
+        "`e` (brief 1-line note <= 15 words WITHOUT 'Based on the uploaded document,'—keep flashcards compact)"
+        if req.method == "flashcards"
+        else '`e` (1 single sentence starting with "Based on the uploaded document," citing exact wording from <study_material>)'
+    )
     compact_note = (
-        "\nCOMPACT JSON KEYS: Populate `chapters` first, then in each item set `q` (prompt), `e` (1-sentence explanation <=12 words), "
+        f"\nCOMPACT JSON KEYS: Populate `chapters` first, then in each item set `q` (prompt), {exp_key_rule}, "
         "`b` (Bloom level), `k` (Knowledge dimension), `c` (0-based integer index into `chapters`), `t` (2-4 word topic), "
         "plus method answer fields (`o` + 0-based `a` for multiple_choice; `a` for true_false/flashcards/identification/fill_in_the_blanks/short_answer)."
         if req.method != "mixed"
@@ -488,6 +501,77 @@ def _build_generation_prompt(req: GenerateRequest) -> str:
         f"{focus_line}\n\n"
         f"<study_material>\n{material}\n</study_material>"
     )
+
+
+_EXPLANATION_PREFIX = "Based on the uploaded document,"
+_EXPLANATION_STRIP_RE = re.compile(
+    r"^(?:based on|according to|per|from)\s+the\s+uploaded\s+(?:document|notes|material|handout)[\s,:-]*",
+    flags=re.IGNORECASE,
+)
+_POSITIONAL_OPTION_RE = re.compile(
+    r"\b(?:all|none)\s+of\s+(?:the\s+above|these|the\s+following)\b|\bboth\s+[a-d]\s*(?:and|&)\s*[a-d]\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _normalize_explanation(raw_exp: str, item_type: str = "") -> str:
+    """Enforce single-sentence explanations grounded with 'Based on the uploaded document,' except on flashcards."""
+    cleaned = re.sub(r"\s+", " ", str(raw_exp or "")).strip()
+    cleaned = _EXPLANATION_STRIP_RE.sub("", cleaned).strip()
+    if not cleaned:
+        if item_type == "flashcard":
+            return ""
+        return f"{_EXPLANATION_PREFIX} review the corresponding section notes for full wording."
+
+    # Keep only the first sentence while avoiding splits inside decimal numbers (e.g. 0.5) or coordinates.
+    parts = re.split(r'(?<=[.!?])\s+(?=[A-Z"\'(0-9])', cleaned, maxsplit=1)
+    first = parts[0].strip() or cleaned
+    if first[-1] not in ".!?":
+        first += "."
+
+    if item_type == "flashcard":
+        if first[0].isalpha() and first[0].islower():
+            first = first[0].upper() + first[1:]
+        return first
+
+    if first[0].isalpha() and not first[:2].isupper():
+        first = first[0].lower() + first[1:]
+    return f"{_EXPLANATION_PREFIX} {first}"
+
+
+def _jumble_mcq_options(items: list[SecretReviewerItem]) -> list[SecretReviewerItem]:
+    """Randomize & balance correct MCQ positions across A/B/C/D without breaking positional choices."""
+    pool: list[int] = []
+    out: list[SecretReviewerItem] = []
+    for item in items:
+        if (
+            item.item_type != "multiple_choice"
+            or len(item.options) != 4
+            or item.correct_option_index is None
+            or not (0 <= item.correct_option_index < 4)
+            or any(_POSITIONAL_OPTION_RE.search(opt) for opt in item.options)
+        ):
+            out.append(item)
+            continue
+
+        if not pool:
+            pool = random.sample([0, 1, 2, 3], 4)
+        target_idx = pool.pop()
+
+        correct_opt = item.options[item.correct_option_index]
+        distractors = [opt for idx, opt in enumerate(item.options) if idx != item.correct_option_index]
+        random.shuffle(distractors)
+        new_opts = distractors[:target_idx] + [correct_opt] + distractors[target_idx:]
+        out.append(
+            item.model_copy(
+                update={
+                    "options": new_opts,
+                    "correct_option_index": target_idx,
+                    "correct_answer": correct_opt,
+                }
+            )
+        )
+    return out
 
 
 _DEFAULT_ITEM_TYPE_BY_METHOD: dict[str, str] = {
@@ -593,9 +677,9 @@ def _normalize_generated_item(
     acceptable = [
         str(a).strip() for a in (raw_acc or []) if str(a).strip()
     ]
-    explanation = (
-        str(raw.get("explanation") or raw.get("e") or "").strip()
-        or "Review the corresponding chapter notes for full context."
+    explanation = _normalize_explanation(
+        str(raw.get("explanation") or raw.get("e") or ""),
+        item_type=item_type,
     )
     prompt_val = str(raw.get("prompt") or raw.get("q") or "").strip()
     takeaway_val = str(raw.get("key_takeaway") or raw.get("kt") or "").strip()
@@ -1065,6 +1149,7 @@ def generate_reviewer(
 
     if request.randomize_order and request.is_final_chunk and not prior_items and len(items) > 1:
         random.shuffle(items)
+    items = _jumble_mcq_options(items)
     items = [item.model_copy(update={"id": f"item-{idx}"}) for idx, item in enumerate(items, start=1)]
 
     raw_title = parsed_titles[0] if parsed_titles else "Study Reviewer"

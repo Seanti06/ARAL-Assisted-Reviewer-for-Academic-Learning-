@@ -237,12 +237,13 @@ def test_exam_mode_security_submit_and_export(fake_genai: _FakeInteractions) -> 
     assert premature_export.status_code == 403
 
     # Submit complete exam
+    mcq_idx = payload["items"][0]["options"].index("401 Unauthorized")
     submit_res = client.post(
         "/api/quiz/submit",
         json={
             "session_token": token,
             "answers": {
-                "item-1": 1,
+                "item-1": mcq_idx,
                 "item-2": "False",
                 "item-3": "Encrypt answers using AES-GCM inside a client token and grade on submit.",
             },
@@ -293,14 +294,17 @@ def test_practice_mode_flashcards_and_clear(fake_genai: _FakeInteractions) -> No
             "question_count": 3,
         },
     )
-    token = gen_res.json()["session_token"]
+    gen_json = gen_res.json()
+    token = gen_json["session_token"]
+    mcq_letter = chr(ord("A") + gen_json["items"][0]["options"].index("401 Unauthorized"))
 
     chk = client.post(
         "/api/quiz/check-answer",
-        json={"session_token": token, "item_id": "item-1", "answer": "B"},
+        json={"session_token": token, "item_id": "item-1", "answer": mcq_letter},
     )
     assert chk.status_code == 200
     assert chk.json()["is_correct"] is True
+    assert chk.json()["explanation"].startswith("Based on the uploaded document, ")
 
     ev = client.post(
         "/api/short-answer/evaluate",
@@ -329,6 +333,7 @@ def test_practice_mode_flashcards_and_clear(fake_genai: _FakeInteractions) -> No
     )
     assert rev.status_code == 200
     assert "Consistency or Availability" in rev.json()["answer"]
+    assert not rev.json()["explanation"].lower().startswith("based on the uploaded document")
 
     # Clear session
     clr = client.post("/api/session/clear", json={"session_token": token})
@@ -348,10 +353,12 @@ def test_submit_without_elapsed_seconds_does_not_crash(fake_genai: _FakeInteract
             "question_count": 3,
         },
     )
-    token = gen_res.json()["session_token"]
+    gen_json = gen_res.json()
+    token = gen_json["session_token"]
+    mcq_idx = gen_json["items"][0]["options"].index("401 Unauthorized")
     sub = client.post(
         "/api/quiz/submit",
-        json={"session_token": token, "answers": {"item-1": 1}},
+        json={"session_token": token, "answers": {"item-1": mcq_idx}},
     )
     assert sub.status_code == 200
     assert sub.json()["analytics"]["elapsed_seconds"] is None
@@ -566,7 +573,7 @@ def test_compact_wire_schema_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
     data = res.json()
     assert len(data["items"]) == 1
     assert data["items"][0]["chapter"] == "Chapter 1: ITIL Service Value System"
-    assert data["items"][0]["options"][0] == "Incident Management"
+    assert "Incident Management" in data["items"][0]["options"]
 
 
 def test_doc_time_budget_gives_slow_first_attempt_room() -> None:
@@ -769,3 +776,65 @@ def test_feedback_resend_and_smtp_without_email_exposure(monkeypatch: pytest.Mon
     unconfigured = client.post("/api/feedback", json={"comment": "Another test comment"})
     assert unconfigured.status_code == 503
     assert secret_inbox not in unconfigured.text
+
+
+def test_mcq_options_jumbled_evenly_and_explanation_grounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aral.config import Settings
+    from aral.gemini_service import generate_reviewer
+    from aral.schemas import GenerateRequest
+
+    distinct_prompts = [
+        "Which coordinate marks the lower-left texture corner?",
+        "What buffer tracks pixel distance from the camera?",
+        "How many vertices define one rasterized triangle?",
+        "Which shader stage runs once per triangle vertex?",
+        "What matrix moves geometry from local space to world space?",
+        "Which blending mode multiplies fragment alpha over background color?",
+        "What vector stands perpendicular to a surface polygon?",
+        "Which filter interpolates texels smoothly across magnified faces?",
+    ]
+    biased_items = [
+        {
+            "item_type": "multiple_choice",
+            "prompt": distinct_prompts[i],
+            "options": [f"Correct {i}", "Wrong 1", "Wrong 2", "Wrong 3"],
+            "correct_option_index": 0,
+            "explanation": "Texture coordinates start at (0,0) for the lower-left corner. More extra detail ignored.",
+            "bloom_level": "Remember",
+            "knowledge_dimension": "Factual",
+            "chapter": "Chapter 1",
+            "topic": f"Topic {i}",
+        }
+        for i in range(8)
+    ]
+
+    class _BiasedFake:
+        def create(self, **kwargs: Any) -> SimpleNamespace:
+            return SimpleNamespace(
+                output_text=json.dumps(
+                    {
+                        "title": "Graphics Notes",
+                        "chapters": [{"name": "Chapter 1", "topics": ["Coordinates"]}],
+                        "items": biased_items,
+                    }
+                )
+            )
+
+    fake_client = SimpleNamespace(interactions=_BiasedFake())
+    req = GenerateRequest(
+        source_text="Texture coordinates start at (0,0) for the lower-left corner across all shaders. " * 3,
+        method="multiple_choice",
+        question_count=8,
+        auto_count=False,
+    )
+    settings = Settings(gemini_api_key="k", gemini_model="gemini-3.5-flash-lite", session_encryption_key=TEST_SECRET)
+    _, _, items = generate_reviewer(req, settings, client=fake_client)
+
+    assert len(items) == 8
+    counts = {0: 0, 1: 0, 2: 0, 3: 0}
+    for idx, it in enumerate(items):
+        assert it.correct_option_index is not None
+        counts[it.correct_option_index] += 1
+        assert it.options[it.correct_option_index] == f"Correct {idx}"
+        assert it.explanation == "Based on the uploaded document, texture coordinates start at (0,0) for the lower-left corner."
+    assert counts == {0: 2, 1: 2, 2: 2, 3: 2}
