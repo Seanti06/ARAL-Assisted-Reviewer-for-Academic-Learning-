@@ -392,7 +392,7 @@ button, a, [role="button"], label.choice-card, label.switch-row {
 }
 
 .step-item.is-complete:not(:last-child)::after {
-  background: var(--success-border);
+  background: var(--success);
 }
 
 .step-btn {
@@ -451,10 +451,15 @@ button, a, [role="button"], label.choice-card, label.switch-row {
   border-color: var(--primary);
 }
 
-.step-item.is-complete .step-num {
-  background: var(--success-soft);
+.step-item.is-complete .step-btn {
   color: var(--success);
-  border-color: var(--success-border);
+  font-weight: 600;
+}
+
+.step-item.is-complete .step-num {
+  background: var(--success);
+  color: #FFFFFF;
+  border-color: var(--success);
 }
 
 /* Buttons & Badges */
