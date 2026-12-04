@@ -462,10 +462,13 @@
     $("hero-start-btn").addEventListener("click", startFlow);
     if ($("landing-final-cta")) $("landing-final-cta").addEventListener("click", startFlow);
 
-    document.querySelectorAll("[data-quick-method]").forEach((btn) => {
+    const quickMethodBtns = document.querySelectorAll("[data-quick-method]");
+    quickMethodBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         const chosen = btn.dataset.quickMethod;
         if (!chosen) return;
+        quickMethodBtns.forEach((b) => b.classList.remove("is-selected"));
+        btn.classList.add("is-selected");
         state.method = chosen;
         saveState();
         goToStep("upload");
@@ -485,11 +488,12 @@
       });
     };
 
-    const renderHeroFormatPreview = (methodId) => {
+    const renderHeroFormatPreview = (methodId, fromUserClick = false) => {
       if (!heroStageEl) return;
       document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
         const active = tab.dataset.previewTab === methodId;
         tab.classList.toggle("active", active);
+        tab.classList.toggle("is-highlighted", active && fromUserClick);
         tab.setAttribute("aria-selected", String(active));
       });
 
@@ -627,7 +631,7 @@
     document.querySelectorAll("[data-preview-tab]").forEach((tab) => {
       tab.addEventListener("click", () => {
         const mode = tab.dataset.previewTab;
-        if (mode) renderHeroFormatPreview(mode);
+        if (mode) renderHeroFormatPreview(mode, true);
       });
     });
 

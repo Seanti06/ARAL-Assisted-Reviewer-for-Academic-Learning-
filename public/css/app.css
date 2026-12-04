@@ -37,6 +37,15 @@
   --shadow-sm: none;
   --shadow-md: none;
   --shadow-lg: none;
+  --highlight-yellow: linear-gradient(
+    104deg,
+    rgba(253, 235, 113, 0) 0.9%,
+    rgba(253, 235, 113, 0.78) 2.6%,
+    rgba(253, 235, 113, 0.62) 6%,
+    rgba(253, 235, 113, 0.5) 93%,
+    rgba(253, 235, 113, 0.72) 96%,
+    rgba(253, 235, 113, 0) 98%
+  );
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -685,15 +694,15 @@ button, a, [role="button"], label.choice-card, label.switch-row {
   padding: 0.9rem 1.05rem;
   margin-bottom: 1.25rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--danger-border);
-  background: var(--danger-soft);
-  color: var(--danger);
+  border: 1.5px solid #C44545;
+  background: #FDECEC;
+  color: #8F2222;
 }
 
 .alert-banner.is-warning {
-  border-color: var(--warning-border);
-  background: var(--warning-soft);
-  color: var(--warning);
+  border-color: #C99312;
+  background: #FEF6DC;
+  color: #6E3E05;
 }
 
 .alert-body {
@@ -997,6 +1006,13 @@ h3 {
   border-radius: 0;
 }
 
+.preview-tab.active.is-highlighted {
+  background: var(--highlight-yellow);
+  color: var(--ink);
+  border-bottom-color: var(--primary);
+  border-radius: 4px 4px 0 0;
+}
+
 .mini-fc-stage {
   perspective: 1000px;
   height: 100%;
@@ -1258,8 +1274,20 @@ h3 {
   }
 }
 
-.catalog-row:active {
-  background: var(--primary-soft);
+.catalog-row:active,
+.catalog-row.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--surface) 88%, var(--primary) 12%);
+}
+
+.catalog-row:active .catalog-title,
+.catalog-row.is-selected .catalog-title {
+  background: var(--highlight-yellow);
+  color: var(--ink);
+  padding: 0.04rem 0.32rem;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 /* Landing Rhythm, FAQ & Feedback */
@@ -1465,12 +1493,24 @@ h3 {
 
 /* STEP 1: METHOD SELECTION */
 .selected-indicator {
-  padding: 0.4rem 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
   border-radius: var(--radius-sm);
-  background: var(--primary-soft);
-  color: var(--primary);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  border: 1.5px solid var(--border-strong);
   font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.selected-indicator strong {
+  color: var(--ink);
+  font-weight: 700;
+  background: var(--highlight-yellow);
+  padding: 0.04rem 0.36rem;
+  border-radius: 3px;
 }
 
 .method-grid {
@@ -1514,8 +1554,20 @@ h3 {
 }
 
 .method-card.is-selected {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--surface) 88%, var(--primary) 12%);
+}
+
+.method-card .badge {
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+}
+
+.method-card.is-selected .badge {
+  background: var(--highlight-yellow);
+  color: var(--ink);
+  border-color: transparent;
 }
 
 .method-card-top {
@@ -2067,8 +2119,8 @@ h3 {
 }
 
 .choice-card:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--surface) 88%, var(--primary) 12%);
 }
 
 .choice-card:has(input:checked) .choice-title {
@@ -3283,9 +3335,10 @@ h3 {
   width: 100%;
   padding: 0.78rem 1.05rem;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  background: var(--ink);
+  color: #FAF9F6;
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 6px 20px rgba(28, 28, 26, 0.16);
   font-size: 0.88rem;
   font-weight: 500;
   text-align: left;
@@ -3309,12 +3362,20 @@ h3 {
 }
 
 .toast-item.is-success {
-  border-color: var(--success-border);
-  background: color-mix(in srgb, var(--surface) 88%, var(--success) 12%);
-  color: var(--success);
+  border-color: #1F6B3B;
+  background: #E9F6EE;
+  color: #164E2B;
 }
-.toast-item.is-warning { border-color: var(--warning-border); color: var(--warning); }
-.toast-item.is-error { border-color: var(--danger-border); color: var(--danger); }
+.toast-item.is-warning {
+  border-color: #C99312;
+  background: #FEF6DC;
+  color: #6E3E05;
+}
+.toast-item.is-error {
+  border-color: #C44545;
+  background: #FDECEC;
+  color: #8F2222;
+}
 
 /* Footer */
 .app-footer {
