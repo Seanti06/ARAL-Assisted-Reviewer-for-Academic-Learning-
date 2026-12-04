@@ -3479,9 +3479,13 @@ h3 {
         var(--rule-line) 32px
       );
   }
-  .header-inner { gap: 0.45rem; }
-  .top-nav { gap: 0.35rem; }
-  .nav-link { padding: 0.55rem 0.6rem; font-size: 0.85rem; min-height: 44px; display: inline-flex; align-items: center; }
+  .app-header .container { padding: 0 0.75rem; }
+  .header-inner { gap: 0.3rem; }
+  .brand-mark { gap: 0.35rem; }
+  .brand-logo-img { width: 26px; height: 26px; }
+  .brand-text { font-size: 1.05rem; }
+  .top-nav { gap: 0.12rem; }
+  .nav-link { padding: 0.35rem 0.32rem; font-size: 0.74rem; min-height: 44px; display: inline-flex; align-items: center; }
   .preview-tab { min-height: 40px; padding: 0.35rem 0.55rem; }
   .header-actions { gap: 0.35rem; }
   .session-pill { max-width: 110px; padding: 0.22rem 0.5rem; font-size: 0.72rem; }
