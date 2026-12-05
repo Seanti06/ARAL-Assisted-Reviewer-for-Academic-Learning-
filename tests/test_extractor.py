@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import io
+import zipfile
 from pathlib import Path
 
 import pytest
-from docx import Document as DocxDocument
-from pptx import Presentation
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from starlette.datastructures import UploadFile
@@ -71,30 +70,92 @@ def _make_scanned_pdf_bytes() -> bytes:
 
 
 def _make_docx_bytes() -> bytes:
-    doc = DocxDocument()
-    doc.add_heading("Chapter 2: Thermodynamics", level=1)
-    doc.add_paragraph(
-        "The first law of thermodynamics states that energy cannot be created or destroyed, "
-        "only transformed between internal energy, heat, and mechanical work."
+    styles_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>'
+        "</w:styles>"
     )
-    table = doc.add_table(rows=2, cols=2)
-    table.cell(0, 0).text = "Variable"
-    table.cell(0, 1).text = "Meaning"
-    table.cell(1, 0).text = "Delta U"
-    table.cell(1, 1).text = "Change in internal energy"
+    document_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter 2: Thermodynamics</w:t></w:r></w:p>'
+        "<w:p><w:r><w:t>The first law of thermodynamics states that energy cannot be created or destroyed, "
+        "only transformed between internal energy, heat, and mechanical work.</w:t></w:r></w:p>"
+        "<w:tbl>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Variable</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Meaning</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Delta U</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Change in internal energy</w:t></w:r></w:p></w:tc></w:tr>"
+        "</w:tbl>"
+        "</w:body>"
+        "</w:document>"
+    )
     buf = io.BytesIO()
-    doc.save(buf)
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/styles.xml", styles_xml)
+        zf.writestr("word/document.xml", document_xml)
     return buf.getvalue()
 
 
-def _make_pptx_bytes() -> bytes:
-    prs = Presentation()
-    slide = prs.slides.add_slide(prs.slide_layouts[1])
-    slide.shapes.title.text = "Module 3: HTTP and REST"
-    slide.placeholders[1].text = "Stateless request-response semantics enable horizontal scalability."
-    slide.notes_slide.notes_text_frame.text = "Emphasize idempotency of GET and PUT."
+def _make_pptx_bytes(*, include_group: bool = False) -> bytes:
+    presentation_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>'
+        "</p:presentation>"
+    )
+    pres_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>'
+        "</Relationships>"
+    )
+    slide_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/>'
+        "</Relationships>"
+    )
+    grouped_xml = (
+        "<p:grpSp><p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:txBody><a:p><a:r><a:t>"
+        "Grouped diagram label: Idempotent methods repeat safely."
+        "</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>"
+        if include_group
+        else ""
+    )
+    slide_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        "<p:cSld><p:spTree>"
+        '<p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>'
+        "<p:txBody><a:p><a:r><a:t>Module 3: HTTP and REST</a:t></a:r></p:p></p:txBody></p:sp>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph/></p:nvPr></p:nvSpPr>"
+        "<p:txBody><a:p><a:r><a:t>Stateless request-response semantics enable horizontal scalability.</a:t></a:r></a:p></p:txBody></p:sp>"
+        f"{grouped_xml}"
+        "</p:spTree></p:cSld>"
+        "</p:sld>"
+    ).replace("</p:p>", "</a:p>")
+    notes_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        "<p:cSld><p:spTree>"
+        '<p:sp><p:nvSpPr><p:nvPr><p:ph type="sldNum"/></p:nvPr></p:nvSpPr>'
+        "<p:txBody><a:p><a:r><a:t>1</a:t></a:r></p:p></p:txBody></p:sp>"
+        '<p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>'
+        "<p:txBody><a:p><a:r><a:t>Emphasize idempotency of GET and PUT.</a:t></a:r></p:p></p:txBody></p:sp>"
+        "</p:spTree></p:cSld>"
+        "</p:notes>"
+    ).replace("</p:p>", "</a:p>")
     buf = io.BytesIO()
-    prs.save(buf)
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("ppt/presentation.xml", presentation_xml)
+        zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels_xml)
+        zf.writestr("ppt/slides/_rels/slide1.xml.rels", slide_rels_xml)
+        zf.writestr("ppt/slides/slide1.xml", slide_xml)
+        zf.writestr("ppt/notesSlides/notesSlide1.xml", notes_xml)
     return buf.getvalue()
 
 
@@ -130,6 +191,29 @@ async def test_extract_multi_format_documents() -> None:
     assert "Chapter 2: Thermodynamics" in res.chapters
     assert "Module 3: HTTP and REST" in res.chapters
     assert "Chapter 4: Algorithms" in res.chapters
+
+
+@pytest.mark.anyio
+async def test_extract_pptx_grouped_shapes_and_missing_docx_xml() -> None:
+    res = await extract_uploaded_files(
+        [_upload("grouped.pptx", _make_pptx_bytes(include_group=True))],
+        max_bytes=4 * 1024 * 1024,
+        max_files=10,
+        max_chars=80_000,
+    )
+    assert "Grouped diagram label: Idempotent methods repeat safely." in res.combined_text
+
+    bad_docx = io.BytesIO()
+    with zipfile.ZipFile(bad_docx, "w") as zf:
+        zf.writestr("word/other.xml", "<root/>")
+    with pytest.raises(ExtractionError) as exc_info:
+        await extract_uploaded_files(
+            [_upload("broken.docx", bad_docx.getvalue())],
+            max_bytes=4 * 1024 * 1024,
+            max_files=10,
+            max_chars=80_000,
+        )
+    assert "Missing document content" in exc_info.value.message
 
 
 @pytest.mark.anyio

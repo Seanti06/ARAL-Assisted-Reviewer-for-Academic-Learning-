@@ -2,20 +2,26 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 import tempfile
 import uuid
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any, Iterable
 
-from docx import Document as DocxDocument
 from fastapi import UploadFile
-from pptx import Presentation
 from pypdf import PdfReader
 
 from aral.config import ExtractionError, UploadLimitError
 from aral.schemas import ExtractedDocInfo, ExtractResponse
+
+_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_A_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_P_NS = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"}
 _CHUNK_SIZE = 64 * 1024
@@ -160,67 +166,246 @@ def _extract_pdf(path: Path, display_name: str) -> tuple[str, list[str], int, bo
     return "\n\n".join(pages_text), _dedupe_chapters(chapter_candidates), page_count, ocr_required, warning
 
 
+def _docx_para_text(p_elem: ET.Element) -> str:
+    chunks: list[str] = []
+
+    def _walk(node: ET.Element) -> None:
+        if node.tag in (f"{_W_NS}del", f"{_W_NS}moveFrom"):
+            return
+        if node.tag == f"{_W_NS}t" and node.text:
+            chunks.append(node.text)
+        elif node.tag == f"{_W_NS}tab":
+            chunks.append("\t")
+        elif node.tag in (f"{_W_NS}br", f"{_W_NS}cr"):
+            chunks.append("\n")
+        for child in node:
+            _walk(child)
+
+    _walk(p_elem)
+    return "".join(chunks).strip()
+
+
 def _extract_docx(path: Path, display_name: str) -> tuple[str, list[str], str | None]:
-    doc = DocxDocument(str(path))
     parts: list[str] = []
     chapters: list[str] = []
 
-    for para in doc.paragraphs:
-        text = para.text.strip()
-        if not text:
-            continue
-        style_name = (para.style.name if para.style else "") or ""
-        if style_name.lower().startswith("heading") or _HEADING_PATTERN.match(text):
-            chapters.append(text)
-        parts.append(text)
+    with zipfile.ZipFile(path, "r") as zf:
+        names = set(zf.namelist())
+        if "word/document.xml" not in names:
+            raise ExtractionError(f"Could not read '{display_name}'. Missing document content.")
 
-    for table in doc.tables:
-        for row in table.rows:
-            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
-            if cells:
-                parts.append(" | ".join(dict.fromkeys(cells)))
+        style_names: dict[str, str] = {}
+        if "word/styles.xml" in names:
+            try:
+                styles_root = ET.fromstring(zf.read("word/styles.xml"))
+                for style_el in styles_root.findall(f".//{_W_NS}style"):
+                    sid = style_el.attrib.get(f"{_W_NS}styleId")
+                    name_el = style_el.find(f"{_W_NS}name")
+                    if sid and name_el is not None:
+                        sval = name_el.attrib.get(f"{_W_NS}val", "")
+                        if sval:
+                            style_names[sid] = sval
+            except ET.ParseError:
+                pass
+
+        try:
+            doc_root = ET.fromstring(zf.read("word/document.xml"))
+        except ET.ParseError as exc:
+            raise ExtractionError(f"Could not read '{display_name}'. Invalid document XML.") from exc
+
+    body = doc_root.find(f"{_W_NS}body")
+    if body is not None:
+
+        def _walk_body(container: ET.Element) -> None:
+            for child in container:
+                if child.tag == f"{_W_NS}p":
+                    text = _docx_para_text(child)
+                    if not text:
+                        continue
+                    pstyle = child.find(f"{_W_NS}pPr/{_W_NS}pStyle")
+                    style_id = pstyle.attrib.get(f"{_W_NS}val", "") if pstyle is not None else ""
+                    style_name = style_names.get(style_id, "")
+                    if (
+                        style_id.lower().startswith("heading")
+                        or style_name.lower().startswith("heading")
+                        or _HEADING_PATTERN.match(text)
+                    ):
+                        chapters.append(text)
+                    parts.append(text)
+                elif child.tag == f"{_W_NS}tbl":
+                    for row in child.findall(f"{_W_NS}tr"):
+                        cells: list[str] = []
+                        for cell in row.findall(f"{_W_NS}tc"):
+                            cell_lines = [
+                                _docx_para_text(p) for p in cell.findall(f"{_W_NS}p")
+                            ]
+                            cell_text = " ".join(t for t in cell_lines if t).strip()
+                            if cell_text:
+                                cells.append(cell_text)
+                        if cells:
+                            parts.append(" | ".join(dict.fromkeys(cells)))
+                elif child.tag == f"{_W_NS}sdt":
+                    sdt_content = child.find(f"{_W_NS}sdtContent")
+                    if sdt_content is not None:
+                        _walk_body(sdt_content)
+
+        _walk_body(body)
 
     combined = _clean_whitespace("\n".join(parts))
     warning = None if combined else f"No readable text was found inside '{display_name}'."
     return combined, _dedupe_chapters(chapters), warning
 
 
+def _pptx_para_text(p_elem: ET.Element) -> str:
+    chunks: list[str] = []
+    for node in p_elem.iter():
+        if node.tag == f"{_A_NS}t" and node.text:
+            chunks.append(node.text)
+        elif node.tag == f"{_A_NS}br":
+            chunks.append("\n")
+    return "".join(chunks).strip()
+
+
+def _resolve_ooxml_target(base_dir: str, target: str) -> str:
+    if target.startswith("/"):
+        return target.lstrip("/")
+    return posixpath.normpath(posixpath.join(base_dir, target))
+
+
+def _read_rels(zf: zipfile.ZipFile, rels_path: str) -> dict[str, tuple[str, str]]:
+    if rels_path not in zf.namelist():
+        return {}
+    try:
+        root = ET.fromstring(zf.read(rels_path))
+    except ET.ParseError:
+        return {}
+    rels: dict[str, tuple[str, str]] = {}
+    for rel in root.findall(f"{_REL_NS}Relationship"):
+        rid = rel.attrib.get("Id", "")
+        rtype = rel.attrib.get("Type", "")
+        target = rel.attrib.get("Target", "")
+        if rid and target:
+            rels[rid] = (rtype, target)
+    return rels
+
+
 def _extract_pptx(path: Path, display_name: str) -> tuple[str, list[str], int, str | None]:
-    prs = Presentation(str(path))
     slides_out: list[str] = []
     chapters: list[str] = []
-    slide_count = len(prs.slides)
 
-    for idx, slide in enumerate(prs.slides, start=1):
-        slide_lines: list[str] = []
-        title_shape = slide.shapes.title
-        if title_shape is not None and title_shape.has_text_frame:
-            title_text = title_shape.text.strip()
-            if title_text:
-                chapters.append(title_text)
-                slide_lines.append(f"Slide {idx}: {title_text}")
+    with zipfile.ZipFile(path, "r") as zf:
+        names = set(zf.namelist())
+        slide_paths: list[str] = []
 
-        for shape in slide.shapes:
-            if shape == title_shape:
+        if "ppt/presentation.xml" in names:
+            try:
+                prs_root = ET.fromstring(zf.read("ppt/presentation.xml"))
+                prs_rels = _read_rels(zf, "ppt/_rels/presentation.xml.rels")
+                for sld_id in prs_root.findall(f".//{_P_NS}sldIdLst/{_P_NS}sldId"):
+                    rid = sld_id.attrib.get(f"{_R_NS}id", "")
+                    if rid in prs_rels:
+                        resolved = _resolve_ooxml_target("ppt", prs_rels[rid][1])
+                        if resolved in names:
+                            slide_paths.append(resolved)
+            except ET.ParseError as exc:
+                raise ExtractionError(
+                    f"Could not read '{display_name}'. Invalid presentation XML."
+                ) from exc
+
+        if not slide_paths:
+            numbered: list[tuple[int, str]] = []
+            for name in names:
+                m = re.match(r"^ppt/slides/slide(\d+)\.xml$", name)
+                if m:
+                    numbered.append((int(m.group(1)), name))
+            slide_paths = [name for _, name in sorted(numbered)]
+
+        slide_count = len(slide_paths)
+
+        for idx, slide_path in enumerate(slide_paths, start=1):
+            try:
+                slide_root = ET.fromstring(zf.read(slide_path))
+            except ET.ParseError:
                 continue
-            if shape.has_text_frame:
-                for para in shape.text_frame.paragraphs:
-                    txt = para.text.strip()
-                    if txt:
-                        slide_lines.append(txt)
-            elif shape.has_table:
-                for row in shape.table.rows:
-                    cells = [c.text.strip() for c in row.cells if c.text.strip()]
-                    if cells:
-                        slide_lines.append(" | ".join(dict.fromkeys(cells)))
 
-        if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
-            notes = slide.notes_slide.notes_text_frame.text.strip()
-            if notes:
-                slide_lines.append(f"Notes: {notes}")
+            slide_lines: list[str] = []
+            title_shape_elem: ET.Element | None = None
 
-        if slide_lines:
-            slides_out.append("\n".join(slide_lines))
+            def _iter_shapes(container: ET.Element) -> Iterable[ET.Element]:
+                for child in container:
+                    if child.tag in (f"{_P_NS}sp", f"{_P_NS}graphicFrame"):
+                        yield child
+                    elif child.tag == f"{_P_NS}grpSp":
+                        yield from _iter_shapes(child)
+
+            sp_tree = slide_root.find(f".//{_P_NS}cSld/{_P_NS}spTree")
+            shapes = list(_iter_shapes(sp_tree)) if sp_tree is not None else []
+
+            for shape in shapes:
+                if shape.tag != f"{_P_NS}sp":
+                    continue
+                ph = shape.find(f"{_P_NS}nvSpPr/{_P_NS}nvPr/{_P_NS}ph")
+                ph_type = ph.attrib.get("type", "") if ph is not None else ""
+                if ph_type in ("title", "ctrTitle"):
+                    title_paras = [
+                        _pptx_para_text(p) for p in shape.findall(f"{_P_NS}txBody/{_A_NS}p")
+                    ]
+                    title_text = "\n".join(t for t in title_paras if t).strip()
+                    if title_text:
+                        title_shape_elem = shape
+                        chapters.append(title_text)
+                        slide_lines.append(f"Slide {idx}: {title_text}")
+                    break
+
+            for shape in shapes:
+                if shape is title_shape_elem:
+                    continue
+                if shape.tag == f"{_P_NS}sp":
+                    for para in shape.findall(f"{_P_NS}txBody/{_A_NS}p"):
+                        txt = _pptx_para_text(para)
+                        if txt:
+                            slide_lines.append(txt)
+                elif shape.tag == f"{_P_NS}graphicFrame":
+                    for row in shape.findall(f".//{_A_NS}tbl/{_A_NS}tr"):
+                        cells: list[str] = []
+                        for cell in row.findall(f"{_A_NS}tc"):
+                            cell_lines = [
+                                _pptx_para_text(p) for p in cell.findall(f".//{_A_NS}p")
+                            ]
+                            cell_text = " ".join(t for t in cell_lines if t).strip()
+                            if cell_text:
+                                cells.append(cell_text)
+                        if cells:
+                            slide_lines.append(" | ".join(dict.fromkeys(cells)))
+
+            slide_dir = posixpath.dirname(slide_path)
+            slide_name = posixpath.basename(slide_path)
+            slide_rels = _read_rels(zf, f"{slide_dir}/_rels/{slide_name}.rels")
+            for rtype, target in slide_rels.values():
+                if rtype.endswith("/notesSlide"):
+                    notes_path = _resolve_ooxml_target(slide_dir, target)
+                    if notes_path in names:
+                        try:
+                            notes_root = ET.fromstring(zf.read(notes_path))
+                            note_paras: list[str] = []
+                            for sp in notes_root.findall(f".//{_P_NS}sp"):
+                                ph = sp.find(f"{_P_NS}nvSpPr/{_P_NS}nvPr/{_P_NS}ph")
+                                ph_type = ph.attrib.get("type", "") if ph is not None else ""
+                                if ph_type in ("sldNum", "hdr", "ftr", "dt"):
+                                    continue
+                                for para in sp.findall(f"{_P_NS}txBody/{_A_NS}p"):
+                                    txt = _pptx_para_text(para)
+                                    if txt:
+                                        note_paras.append(txt)
+                            notes = "\n".join(note_paras).strip()
+                            if notes:
+                                slide_lines.append(f"Notes: {notes}")
+                        except ET.ParseError:
+                            pass
+                    break
+
+            if slide_lines:
+                slides_out.append("\n".join(slide_lines))
 
     combined = _clean_whitespace("\n\n".join(slides_out))
     warning = None if combined else f"No readable text was found inside '{display_name}'."

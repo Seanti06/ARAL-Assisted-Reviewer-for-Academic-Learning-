@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import io
 import json
+import xml.etree.ElementTree as ET
+import zipfile
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from docx import Document as DocxDocument
 from fastapi.testclient import TestClient
 
 from main import app
@@ -269,8 +270,12 @@ def test_exam_mode_security_submit_and_export(fake_genai: _FakeInteractions) -> 
         },
     )
     assert docx_res.status_code == 200
-    parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
-    full_doc_text = "\n".join(p.text for p in parsed_doc.paragraphs)
+    with zipfile.ZipFile(io.BytesIO(docx_res.content), "r") as zf:
+        assert "[Content_Types].xml" in zf.namelist()
+        assert "word/document.xml" in zf.namelist()
+        doc_root = ET.fromstring(zf.read("word/document.xml"))
+    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    full_doc_text = "".join(t.text or "" for t in doc_root.findall(f".//{w_ns}t"))
     assert "Answer Key & Explanations" in full_doc_text
 
     md_res = client.post(
